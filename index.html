@@ -163,6 +163,8 @@ ul.tl{list-style:none;margin:0;padding:0}
 .panel.on{display:block}
 .panel h3{margin:0 0 10px;font-size:17px}
 .lyr{white-space:pre-wrap;font-size:20px;line-height:1.55;font-weight:700}
+.lrc p{margin:0;padding:6px 0;color:#ffffff59;transition:color .3s,transform .3s;cursor:pointer;font-size:22px;line-height:1.35}
+.lrc p.past{color:#ffffff8c}.lrc p.now{color:#fff;transform:scale(1.02);transform-origin:left}
 .qrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center}
 .qrow .go{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:center;text-align:start;padding:4px 0}
 .qrow .cv{width:42px;height:42px;border-radius:6px}.qrow .cv b{font-size:16px}
@@ -328,13 +330,71 @@ async function addFiles(list,forArtist,forAlbum){
 function jsonp(url){return new Promise((res,rej)=>{const cb='jp'+uid(),sc=document.createElement('script');const clean=()=>{clearTimeout(to);delete window[cb];sc.remove()};const to=setTimeout(()=>{clean();rej(new Error('délai'))},9000);window[cb]=d=>{clean();res(d)};sc.onerror=()=>{clean();rej(new Error('réseau'))};sc.src=url+'&output=jsonp&callback='+cb;document.head.appendChild(sc)})}
 const same=(a,b)=>{a=key(a).replace(/[^a-z0-9]/g,'');b=key(b).replace(/[^a-z0-9]/g,'');return!!a&&!!b&&(a===b||a.includes(b)||b.includes(a))};
 let autoBusy=false,autoT=0;
+const nrm=x=>key(x).replace(/[^a-z0-9]/g,'');
+const isPh=u=>!u||/\/artist\/\/|\/cover\/\//.test(u);
+let artTried={};try{artTried=JSON.parse(localStorage.getItem('mm-arttried')||'{}')}catch(e){}
+const saveArt=()=>{try{localStorage.setItem('mm-artmap',JSON.stringify(artMap));localStorage.setItem('mm-arttried',JSON.stringify(artTried))}catch(e){}};
+async function artistHits(name){
+  const d=await jsonp('https://api.deezer.com/search/artist?q='+encodeURIComponent(name)+'&limit=25'),n=nrm(name);
+  const sc=a=>{const m=nrm(a.name);return m===n?3:(m.startsWith(n)||n.startsWith(m))?2:(m.includes(n)||n.includes(m))?1:0};
+  return((d&&d.data)||[]).filter(a=>!isPh(a.picture_xl)).map(a=>({a,s:sc(a)})).sort((x,y)=>y.s-x.s||(y.a.nb_fan||0)-(x.a.nb_fan||0)).map(x=>({...x.a,score:x.s}));
+}
+async function trackHits(q){const d=await jsonp('https://api.deezer.com/search?q='+encodeURIComponent(q)+'&limit=25');return(d&&d.data)||[]}
+async function autoArtists(force){
+  let n=0;
+  for(const a of artists()){
+    const nm=a.name;if(nm==='Artiste inconnu'||imgs.has('a:'+nm))continue;
+    if(!force&&(artMap[nm]||(artTried[nm]&&Date.now()-artTried[nm]<3*864e5)))continue;
+    try{const L=await artistHits(nm);artTried[nm]=Date.now();const b=L.find(x=>x.score>=2)||L.find(x=>x.score>=1);if(b&&b.picture_xl!==artMap[nm]){artMap[nm]=b.picture_xl;n++}}catch(e){if(String(e.message)==='réseau')break}
+    saveArt();await new Promise(r=>setTimeout(r,200));
+  }
+  return n;
+}
+function pickSheet(title,items,act,extra){
+  openSheet(`<h3>${esc(title)}</h3>${items.length?`<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:12px">${items.map(x=>`<button class="card" data-act="${act}" data-u="${esc(x.u)}" ${extra}>${cv(x.u,x.l,'')}<b>${esc(x.l)}</b><small>${esc(x.s||'')}</small></button>`).join('')}</div>`:'<p class="a" style="white-space:normal;margin:0">Rien trouvé sur Deezer. Tu peux mettre ta propre photo.</p>'}<div class="btns"><button class="btn" data-act="close">Fermer</button></div>`,{nofocus:1});
+}
+async function pickArtistPhoto(n){
+  openSheet('<h3>Recherche des photos…</h3>',{nofocus:1});
+  try{const L=await artistHits(n);pickSheet('Choisis la photo de '+n,L.slice(0,12).map(a=>({u:a.picture_xl,l:a.name,s:a.nb_fan?plural(a.nb_fan,'fan','fans'):''})),'setart',`data-a="${esc(n)}"`)}
+  catch(e){openSheet('<h3>Pas de connexion</h3><p class="a" style="white-space:normal;margin:0">Il faut internet pour chercher les photos.</p><div class="btns"><button class="btn" data-act="close">OK</button></div>',{nofocus:1})}
+}
+async function pickCover(id){
+  const t=T(id);openSheet('<h3>Recherche des pochettes…</h3>',{nofocus:1});
+  try{const L=await trackHits(t.artist==='Artiste inconnu'?t.title:t.artist+' '+t.title);const seen=new Set();
+    const items=L.filter(h=>h.album&&!isPh(h.album.cover_xl)&&!seen.has(h.album.cover_xl)&&seen.add(h.album.cover_xl)).slice(0,12).map(h=>({u:h.album.cover_xl,l:h.album.title,s:h.artist?h.artist.name:''}));
+    pickSheet('Choisis la pochette de « '+t.title+' »',items,'setcov',`data-a="${id}"`)}
+  catch(e){openSheet('<h3>Pas de connexion</h3><p class="a" style="white-space:normal;margin:0">Il faut internet pour chercher les pochettes.</p><div class="btns"><button class="btn" data-act="close">OK</button></div>',{nofocus:1})}
+}
+
+/* ---------- paroles automatiques (LRCLIB) ---------- */
+const cleanT=x=>String(x).replace(/\s*[\(\[][^\)\]]*[\)\]]/g,'').replace(/\s+(feat|ft)\.?\s.*$/i,'').trim();
+const stripLrc=x=>String(x||'').split('\n').map(l=>l.replace(/^(\[[^\]]*\])+/,'').trim()).join('\n').trim();
+function parseLrc(x){const out=[];for(const l of String(x||'').split('\n')){const m=[...l.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)];const txt=l.replace(/^(\[[^\]]*\])+/,'').trim();for(const k of m)out.push({t:+k[1]*60+ +k[2],txt})}return out.sort((a,b)=>a.t-b.t)}
+const lyrWait=new Set();
+async function fetchLyrics(t,force){
+  if(!t||(t.lyrics&&!force)||lyrWait.has(t.id)||!navigator.onLine)return false;
+  if(!force&&t.lyrTried&&Date.now()-t.lyrTried<864e5)return false;
+  lyrWait.add(t.id);let r=null,net=false;
+  try{
+    const ti=cleanT(t.title),ar=t.artist==='Artiste inconnu'?'':t.artist;
+    if(ar){const q=new URLSearchParams({artist_name:ar,track_name:ti});if(t.dur)q.set('duration',Math.round(t.dur));
+      try{const res=await fetch('https://lrclib.net/api/get?'+q);if(res.ok)r=await res.json()}catch(e){net=true}}
+    if(!r||(!r.plainLyrics&&!r.syncedLyrics)){r=null;
+      try{const res=await fetch('https://lrclib.net/api/search?q='+encodeURIComponent((ar+' '+ti).trim()));if(res.ok){const L=await res.json();
+        r=L.find(x=>(x.plainLyrics||x.syncedLyrics)&&(!ar||same(x.artistName,ar))&&same(x.trackName,ti))||(!ar&&L.find(x=>x.plainLyrics||x.syncedLyrics))||null}}catch(e){net=true}}
+  }finally{lyrWait.delete(t.id)}
+  if(r&&(r.plainLyrics||r.syncedLyrics)){t.lyrics=r.plainLyrics||stripLrc(r.syncedLyrics);t.lrc=r.syncedLyrics||'';t.lyrAuto=true;t.lyrTried=Date.now();await put('meta',t);return true}
+  if(!net){t.lyrTried=Date.now();await put('meta',t)}
+  return false;
+}
+let lrcLines=[],lrcIdx=-1;
 function pickHit(t,data){
   const hits=(data&&data.data)||[];
   return hits.find(h=>h.artist&&same(h.artist.name,t.artist)&&same(h.title,t.title))||hits.find(h=>h.artist&&same(h.artist.name,t.artist))||null;
 }
 async function applyHit(t,h){
   let ch=false;
-  if(h.album&&h.album.cover_xl&&!t.art){t.art=h.album.cover_xl;ch=true}
+  if(h.album&&!isPh(h.album.cover_xl)&&!t.art){t.art=h.album.cover_xl;ch=true}
   if(h.artist&&h.artist.picture_xl&&!artMap[t.artist]&&!/\/artist\/\/|images\/artist\/\/|d41d8cd98f00b204e9800998ecf8427e/.test(h.artist.picture_xl)){artMap[t.artist]=h.artist.picture_xl;try{localStorage.setItem('mm-artmap',JSON.stringify(artMap))}catch(e){}ch=true}
   if(!t.album&&!t.albumOff&&h.album&&h.album.title&&!same(h.album.title,t.title)){
     let a=albums.find(x=>x.artist===t.artist&&key(x.name)===key(h.album.title));
@@ -346,11 +406,13 @@ async function applyHit(t,h){
 async function autoArt(force){
   if(autoBusy||set.autoArt===false||!navigator.onLine)return;autoBusy=true;let n=0;
   try{
+    n+=await autoArtists(force);
     const todo=tracks.filter(t=>force||(!t.art&&!t.artOff&&(!t.artTried||Date.now()-t.artTried>3*864e5)));
     for(const t of todo){
       try{
         const q=encodeURIComponent(t.artist==='Artiste inconnu'?t.title:t.artist+' '+t.title);
-        let h=pickHit(t,await jsonp('https://api.deezer.com/search?q='+q+'&limit=10'));
+        let h=t.artist==='Artiste inconnu'?null:pickHit(t,await jsonp('https://api.deezer.com/search?q='+encodeURIComponent('artist:"'+t.artist+'" track:"'+cleanT(t.title)+'"')+'&limit=10'));
+        if(!h)h=pickHit(t,await jsonp('https://api.deezer.com/search?q='+q+'&limit=10'));
         if(!h&&t.artist!=='Artiste inconnu')h=pickHit(t,await jsonp('https://api.deezer.com/search?q='+encodeURIComponent(t.artist)+'&limit=5'));
         t.artTried=Date.now();
         if(h&&await applyHit(t,h))n++;
@@ -421,7 +483,7 @@ artist(n){
   <h2 class="sec">Albums</h2><div class="shelf">${als.map(albCard).join('')}<button class="card new" data-act="newalbum" data-a="${esc(n)}"><span class="cv">${ic('plus','c')}</span><b>Nouvel album</b><small>Pochette, titres, année</small></button></div>
   ${singles.length?`<h2 class="sec">Singles et sons</h2>${tlist(singles,n)}`:''}
   <h2 class="sec">Tous les sons <span></span></h2>${tlist(tr,n)}
-  <div class="acts">${addLabel('Ajouter des sons de '+esc(n),`data-artist="${esc(n)}"`)}<label class="ob">${ic('cam')}Photo de l'artiste<input type="file" accept="image/*" data-apic="${esc(n)}"></label></div>`;
+  <div class="acts">${addLabel('Ajouter des sons de '+esc(n),`data-artist="${esc(n)}"`)}<button class="ob" data-act="pickart" data-a="${esc(n)}">${ic('user')}Choisir sa photo</button><label class="ob">${ic('cam')}Ma photo<input type="file" accept="image/*" data-apic="${esc(n)}"></label></div>`;
 },
 album(id){
   const a=AL(id);if(!a)return `<div class="empty"><h2>Album introuvable</h2></div>`;
@@ -513,6 +575,7 @@ async function playTrack(id,o={}){
   if(fade&&old!==i){ramp(i,1,fade);ramp(old,0,fade);setTimeout(()=>{if(old!==act)els[old].pause()},fade*1000+150)}else if(old!==i)els[old].pause();
   xfading=false;m.plays=(m.plays||0)+1;m.lastPlayed=Date.now();put('meta',m).catch(()=>{});
   updateNow();saveState();
+  if(!m.lyrics)fetchLyrics(m).then(ok=>{if(ok&&panel==='l'&&cur===m)updateUp()});
 }
 function nextIndex(auto){if(!queue.length)return -1;if(shuffle&&queue.length>1){let n;do n=Math.floor(Math.random()*queue.length);while(n===qi);return n}const n=qi+1;return n<queue.length?n:(repeat==='all'||!auto?0:-1)}
 function startCtx(k,id,shuf){
@@ -576,12 +639,25 @@ function updateUp(){
     const up=queue.slice(qi+1).map((id,j)=>[T(id),qi+1+j]).filter(x=>x[0]);
     $('#panel').innerHTML=`<h3>À suivre${shuffle?' (aléatoire activé)':''}</h3>${up.length?up.map(([t,j])=>`<div class="qrow"><button class="go" data-qplay="${j}">${tCv(t)}<span class="tx"><span class="t">${esc(t.title)}</span><span class="a">${esc(t.artist)}</span></span></button><button class="ib" data-qup="${j}" aria-label="Monter">${ic('up')}</button><button class="ib" data-qdown="${j}" aria-label="Descendre">${ic('down')}</button><button class="ib" data-qrm="${j}" aria-label="Retirer">${ic('x')}</button></div>`).join(''):'<p class="a" style="white-space:normal">Rien à suivre. Ajoute des sons avec « ⋯ », puis « Ajouter à la file d\'attente ».</p>'}`;
   }else if(panel==='l'){
-    $('#panel').innerHTML=cur&&cur.lyrics?`<h3>Paroles</h3><div class="lyr">${esc(cur.lyrics)}</div>`:`<h3>Paroles</h3><p class="a" style="white-space:normal">Pas encore de paroles pour ce son.</p><button class="ob" data-act="edit" data-a="${cur?cur.id:''}">${ic('edit')}Ajouter les paroles</button>`;
+    const t=cur;lrcLines=t&&t.lrc?parseLrc(t.lrc):[];lrcIdx=-1;
+    const g=t?`https://www.google.com/search?q=${encodeURIComponent(t.artist+' '+t.title+' paroles lyrics')}`:'#';
+    if(t&&t.lyrics)$('#panel').innerHTML=`<h3>Paroles${lrcLines.length?' · en direct':''}</h3>${lrcLines.length?`<div class="lyr lrc">${lrcLines.map((l,k)=>`<p data-lt="${l.t}" data-k="${k}">${esc(l.txt)||'♪'}</p>`).join('')}</div>`:`<div class="lyr">${esc(t.lyrics)}</div>`}<p class="a" style="white-space:normal;margin-top:14px">${t.lyrAuto?'Trouvées automatiquement sur LRCLIB. ':''}<button class="ob" data-act="edit" data-a="${t.id}" style="margin-top:8px">${ic('edit')}Corriger</button></p>`;
+    else if(t&&lyrWait.has(t.id))$('#panel').innerHTML='<h3>Paroles</h3><p class="a" style="white-space:normal">Recherche des paroles sur internet…</p>';
+    else{$('#panel').innerHTML=`<h3>Paroles</h3><p class="a" style="white-space:normal">${navigator.onLine?'Paroles introuvables sur internet pour ce son.':'Pas de connexion : les paroles seront cherchées quand tu auras internet.'}</p><div class="acts"><button class="ob" data-act="lyrnow">${ic('lyr')}Chercher encore</button><a class="ob" href="${g}" target="_blank" rel="noopener">Google</a><button class="ob" data-act="edit" data-a="${t?t.id:''}">${ic('edit')}Coller moi-même</button></div>`;
+      if(t&&navigator.onLine&&!t.lyrTried){fetchLyrics(t).then(()=>{if(panel==='l'&&cur===t)updateUp()});$('#panel').innerHTML='<h3>Paroles</h3><p class="a" style="white-space:normal">Recherche des paroles sur internet…</p>'}}
+    syncLrc(true);
   }
   $('#panel').classList.toggle('on',!!panel);$('#tq').classList.toggle('on',panel==='q');$('#tlyr').classList.toggle('on',panel==='l');
 }
 function saveState(){try{localStorage.setItem('mm-state',JSON.stringify({id:cur&&cur.id,t:A().currentTime||0,shuffle,repeat,queue,qi,ctxName}));localStorage.setItem('mm-set',JSON.stringify(set))}catch(e){}}
 
+function syncLrc(jump){
+  if(panel!=='l'||!lrcLines.length)return;const t=A().currentTime;let k=-1;
+  for(let x=0;x<lrcLines.length;x++){if(lrcLines[x].t<=t+.2)k=x;else break}
+  if(k===lrcIdx&&!jump)return;lrcIdx=k;
+  $$('.lrc p').forEach((p,x)=>{p.classList.toggle('now',x===k);p.classList.toggle('past',x<k)});
+  const el=$(`.lrc p[data-k="${k}"]`);if(el&&$('#pl').classList.contains('open'))el.scrollIntoView({block:'center',behavior:jump?'auto':'smooth'});
+}
 /* visualiseur */
 const cvs=$('#viz'),g2=cvs.getContext('2d');let vW=0,vH=0,raf=0;
 const vro=new ResizeObserver(()=>{const d=devicePixelRatio||1;vW=cvs.clientWidth;vH=cvs.clientHeight;cvs.width=vW*d;cvs.height=vH*d;g2.setTransform(d,0,0,d,0,0)});vro.observe(cvs);
@@ -609,6 +685,7 @@ els.forEach((el,i)=>{
     if(!seeking)$('#sk').value=t;$('#tc').textContent=fmt(t);$('#mpr').style.width=d?(t/d*100)+'%':'0';
     if(Date.now()-lastSave>5000){lastSave=Date.now();saveState()}
     if('mediaSession' in navigator&&d&&navigator.mediaSession.setPositionState){try{navigator.mediaSession.setPositionState({duration:d,position:Math.min(t,d),playbackRate:1})}catch(e){}}
+    syncLrc();
     if(set.xf&&!set.simple&&!xfading&&repeat!=='one'&&d>set.xf*3&&d-t<=set.xf&&!el.paused){const n=nextIndex(true);if(n>=0){xfading=true;qi=n;playTrack(queue[n],{fade:set.xf})}}
   });
   el.addEventListener('play',()=>{if(i===act&&!sil())playState()});
@@ -667,7 +744,7 @@ function editTrack(id){
   const t=T(id);if(!t)return;
   const opts=[...albums].sort((a,b)=>(a.artist===t.artist?-1:1)-(b.artist===t.artist?-1:1)||a.name.localeCompare(b.name,'fr')).map(a=>`<option value="${a.id}"${a.id===t.album?' selected':''}>${esc(a.name)} · ${esc(a.artist)}</option>`).join('');
   openSheet(`<form id="tform" class="box" style="padding:0;background:none;animation:none"><h3>Modifier le son</h3>
-  <div class="pick" id="tpick">${tCv(t)}<label class="ob">${ic('cam')}Photo du son<input type="file" accept="image/*" id="tcov"></label>${imgs.has('t:'+id)?`<button type="button" class="ob" data-act="rmtcov" data-a="${id}">Retirer</button>`:(t.art&&!t.artOff?`<button type="button" class="ob" data-act="rmauto" data-a="${id}">Mauvaise pochette ?</button>`:'')}</div>
+  <div class="pick" id="tpick">${tCv(t)}<label class="ob">${ic('cam')}Ma photo<input type="file" accept="image/*" id="tcov"></label><button type="button" class="ob" data-act="pickcov" data-a="${id}">Chercher</button>${imgs.has('t:'+id)?`<button type="button" class="ob" data-act="rmtcov" data-a="${id}">Retirer</button>`:(t.art&&!t.artOff?`<button type="button" class="ob" data-act="rmauto" data-a="${id}">Mauvaise pochette ?</button>`:'')}</div>
   <label class="f">Titre<input id="ft" value="${esc(t.title)}" required></label>
   <label class="f">Artiste<input id="fa" value="${esc(t.artist)}" list="dla" required><datalist id="dla">${artOpts()}</datalist></label>
   <label class="f">Album<select id="fal"><option value="">Aucun (single)</option>${opts}<option value="__new">+ Nouvel album…</option></select></label>
@@ -703,7 +780,7 @@ function listSheet(id){
 }
 function artMenu(n){
   openSheet(`<div class="shh">${cv(arCover(n),n,ini(n),'s')}<div class="tx"><span class="t">${esc(n)}</span><span class="a">${plural(aTracks(n).length,'son','sons')}</span></div></div>
-  <label class="mi">${ic('cam')}Changer la photo de l'artiste<input type="file" accept="image/*" data-apic="${esc(n)}"></label>
+  ${mi('pickart','user','Choisir sa photo sur internet',`data-a="${esc(n)}"`)}<label class="mi">${ic('cam')}Mettre ma propre photo<input type="file" accept="image/*" data-apic="${esc(n)}"></label>
   ${arCover(n)?mi('rmapic','x','Retirer la photo',`data-a="${esc(n)}"`):''}
   <label class="mi">${ic('plus')}Ajouter des sons de cet artiste<input type="file" class="addf" accept="${AUD}" multiple data-artist="${esc(n)}"></label>
   ${mi('newalbum','disc','Créer un album',`data-a="${esc(n)}"`)}
@@ -723,7 +800,7 @@ function settings(){
   <div class="f">Fond d'écran${sg('bg',[['artist','Pochette'],['colors','Couleurs'],['wall','Ma photo']])}</div>
   <label class="ob" style="justify-content:center">${ic('cam')}Choisir ma photo de fond<input type="file" accept="image/*" id="wallf"></label>
   <div class="f">Minuteur sommeil${sg('sleep',[[0,'Non'],[15,'15 min'],[30,'30 min'],[60,'1 h']])}</div>
-  <p class="note" id="stor2" style="margin:0"></p><p class="note" style="margin:0">Version 3 · pochettes automatiques</p>
+  <p class="note" id="stor2" style="margin:0"></p><p class="note" style="margin:0">Version 4 · photos d'artistes et paroles automatiques</p>
   <div class="btns"><button class="btn pri" data-act="close">OK</button></div>`,{nofocus:1});
   storage('#stor2');
 }
@@ -731,6 +808,7 @@ let sleepMin=0;
 async function storage(sel){try{if(navigator.storage&&navigator.storage.estimate){const e=await navigator.storage.estimate();const mo=x=>(x/1048576).toFixed(0)+' Mo';const el=$(sel);if(el)el.textContent=`${plural(tracks.length,'son','sons')} · ${mo(e.usage||0)} utilisés sur environ ${mo(e.quota||0)} disponibles sur cet appareil.`}}catch(e){}}
 
 /* ---------- clics ---------- */
+document.addEventListener('click',e=>{const p=e.target.closest('.lrc p');if(p){A().currentTime=+p.dataset.lt;syncLrc(true)}});
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button,[data-act]');if(!b)return;const d=b.dataset;
   if(b.matches('.sheet')||e.target.id==='sheet'){closeSheet();return}
@@ -780,6 +858,11 @@ document.addEventListener('click',async e=>{
     case 'artmenu':artMenu(d.a);break;
     case 'autonow':closeSheet();toast('Recherche des pochettes…');tracks.forEach(t=>{if(!t.art)t.artTried=0});autoArt(true);break;
     case 'rmauto':{const t=T(d.a);t.art='';t.artOff=true;await put('meta',t);editTrack(d.a);render();updateNow();break}
+    case 'pickart':pickArtistPhoto(d.a);break;
+    case 'setart':{const n=d.a;artMap[n]=d.u;artTried[n]=Date.now();saveArt();await rmImg('a:'+n).catch(()=>{});closeSheet();render();if(cur)updateNow();toast('Photo de '+n+' changée');break}
+    case 'pickcov':pickCover(d.a);break;
+    case 'setcov':{const t=T(d.a);t.art=d.u;t.artOff=false;await put('meta',t);await rmImg('t:'+t.id).catch(()=>{});closeSheet();render();if(cur)updateNow();toast('Pochette changée');break}
+    case 'lyrnow':if(cur){fetchLyrics(cur,true).then(ok=>{if(!ok)toast('Toujours rien trouvé');updateUp()});$('#panel').innerHTML='<h3>Paroles</h3><p class="a">Recherche…</p>'}break;
     case 'rmapic':await rmImg('a:'+d.a);closeSheet();render();updateNow();break;
   }
 });
@@ -789,7 +872,7 @@ let pendCov=null;
 document.addEventListener('submit',async e=>{
   e.preventDefault();const f=e.target;
   if(f.id==='tform'){const t=T(sheetCtx.id);if(!t)return;
-    t.title=$('#ft').value.trim()||t.title;t.artist=$('#fa').value.trim()||t.artist;t.lyrics=$('#fly').value;t.no=+$('#fno').value||0;
+    t.title=$('#ft').value.trim()||t.title;t.artist=$('#fa').value.trim()||t.artist;if($('#fly').value!==t.lyrics){t.lrc='';t.lyrAuto=false}t.lyrics=$('#fly').value;t.no=+$('#fno').value||0;
     const al=$('#fal').value;
     if(al==='__new'){await put('meta',t);sheetCtx.track=t.id;albumSheet(null,t.artist);return}
     if(!al&&t.album)t.albumOff=true;t.album=al||null;await put('meta',t);closeSheet();render();if(cur&&cur.id===t.id)updateNow();toast('Enregistré')}
