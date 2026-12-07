@@ -327,7 +327,7 @@ async function addFiles(list,forArtist,forAlbum){
 }
 
 /* ---------- pochettes, photos et albums automatiques (Deezer) ---------- */
-function jsonp(url){return new Promise((res,rej)=>{const cb='jp'+uid(),sc=document.createElement('script');const clean=()=>{clearTimeout(to);delete window[cb];sc.remove()};const to=setTimeout(()=>{clean();rej(new Error('délai'))},9000);window[cb]=d=>{clean();res(d)};sc.onerror=()=>{clean();rej(new Error('réseau'))};sc.src=url+'&output=jsonp&callback='+cb;document.head.appendChild(sc)})}
+function jsonp(url){return new Promise((res,rej)=>{const cb='jp'+uid(),sc=document.createElement('script');const clean=()=>{clearTimeout(to);delete window[cb];sc.remove()};const to=setTimeout(()=>{clean();rej(new Error('délai'))},9000);window[cb]=d=>{clean();res(d)};sc.onerror=()=>{clean();rej(new Error('réseau'))};sc.src=url+(url.includes('api.deezer.com')?'&output=jsonp':'')+'&callback='+cb;document.head.appendChild(sc)})}
 const same=(a,b)=>{a=key(a).replace(/[^a-z0-9]/g,'');b=key(b).replace(/[^a-z0-9]/g,'');return!!a&&!!b&&(a===b||a.includes(b)||b.includes(a))};
 let autoBusy=false,autoT=0;
 const nrm=x=>key(x).replace(/[^a-z0-9]/g,'');
@@ -340,12 +340,25 @@ async function artistHits(name){
   return((d&&d.data)||[]).filter(a=>!isPh(a.picture_xl)).map(a=>({a,s:sc(a)})).sort((x,y)=>y.s-x.s||(y.a.nb_fan||0)-(x.a.nb_fan||0)).map(x=>({...x.a,score:x.s}));
 }
 async function trackHits(q){const d=await jsonp('https://api.deezer.com/search?q='+encodeURIComponent(q)+'&limit=25');return(d&&d.data)||[]}
+/* Apple Music (iTunes) : pochettes */
+async function itunesHits(q){const d=await jsonp('https://itunes.apple.com/search?media=music&entity=song&limit=25&term='+encodeURIComponent(q));return((d&&d.results)||[]).map(r=>({artist:r.artistName,title:r.trackName,album:r.collectionName,cover:(r.artworkUrl100||'').replace(/\/\d+x\d+bb\./,'/1000x1000bb.')})).filter(r=>r.cover)}
+/* Wikipédia : photos d'artistes */
+async function wikiHits(name){
+  const out=[];
+  for(const lang of['fr','en','ar']){
+    try{const r=await fetch(`https://${lang}.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=5&gsrsearch=${encodeURIComponent(name+' rap')}&prop=pageimages|description&piprop=original|thumbnail&pithumbsize=1000`);
+      const d=await r.json();for(const pg of Object.values((d.query&&d.query.pages)||{})){const u=(pg.thumbnail&&pg.thumbnail.source)||(pg.original&&pg.original.source);
+        if(u&&same(pg.title.replace(/\s*\(.*\)/,''),name)&&!/\.svg/i.test(u))out.push({name:pg.title,picture_xl:u,desc:pg.description||'Wikipédia',score:/rap|hip|chant|sing|music|musique|مغني|رابر/i.test(pg.description||'')?3:1})}}catch(e){}
+    if(out.length)break;
+  }
+  return out.sort((a,b)=>b.score-a.score);
+}
 async function autoArtists(force){
   let n=0;
   for(const a of artists()){
     const nm=a.name;if(nm==='Artiste inconnu'||imgs.has('a:'+nm))continue;
     if(!force&&(artMap[nm]||(artTried[nm]&&Date.now()-artTried[nm]<3*864e5)))continue;
-    try{const L=await artistHits(nm);artTried[nm]=Date.now();const b=L.find(x=>x.score>=2)||L.find(x=>x.score>=1);if(b&&b.picture_xl!==artMap[nm]){artMap[nm]=b.picture_xl;n++}}catch(e){if(String(e.message)==='réseau')break}
+    try{const L=await artistHits(nm);artTried[nm]=Date.now();let b=L.find(x=>x.score>=2)||L.find(x=>x.score>=1);if(!b){const W=await wikiHits(nm);b=W.find(x=>x.score>=3)||null}if(b&&b.picture_xl!==artMap[nm]){artMap[nm]=b.picture_xl;n++}}catch(e){if(String(e.message)==='réseau')break}
     saveArt();await new Promise(r=>setTimeout(r,200));
   }
   return n;
@@ -355,13 +368,16 @@ function pickSheet(title,items,act,extra){
 }
 async function pickArtistPhoto(n){
   openSheet('<h3>Recherche des photos…</h3>',{nofocus:1});
-  try{const L=await artistHits(n);pickSheet('Choisis la photo de '+n,L.slice(0,12).map(a=>({u:a.picture_xl,l:a.name,s:a.nb_fan?plural(a.nb_fan,'fan','fans'):''})),'setart',`data-a="${esc(n)}"`)}
+  try{const[L,W]=await Promise.all([artistHits(n).catch(()=>[]),wikiHits(n).catch(()=>[])]);
+    pickSheet('Choisis la photo de '+n,[...L.slice(0,12).map(a=>({u:a.picture_xl,l:a.name,s:'Deezer'+(a.nb_fan?' · '+plural(a.nb_fan,'fan','fans'):'')})),...W.slice(0,4).map(a=>({u:a.picture_xl,l:a.name,s:a.desc}))],'setart',`data-a="${esc(n)}"`);
+    $('#box .btns').insertAdjacentHTML('beforebegin',`<p class="a" style="white-space:normal;margin:0">Pas la bonne ? Trouve une photo sur Google Images, enregistre-la, puis reviens et touche « Ma photo ».</p><div class="acts" style="margin:0"><a class="ob" href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(n+' rappeur')}" target="_blank" rel="noopener">${ic('user')}Google Images</a><label class="ob">${ic('cam')}Ma photo<input type="file" accept="image/*" data-apic="${esc(n)}"></label></div>`)}
   catch(e){openSheet('<h3>Pas de connexion</h3><p class="a" style="white-space:normal;margin:0">Il faut internet pour chercher les photos.</p><div class="btns"><button class="btn" data-act="close">OK</button></div>',{nofocus:1})}
 }
 async function pickCover(id){
   const t=T(id);openSheet('<h3>Recherche des pochettes…</h3>',{nofocus:1});
-  try{const L=await trackHits(t.artist==='Artiste inconnu'?t.title:t.artist+' '+t.title);const seen=new Set();
-    const items=L.filter(h=>h.album&&!isPh(h.album.cover_xl)&&!seen.has(h.album.cover_xl)&&seen.add(h.album.cover_xl)).slice(0,12).map(h=>({u:h.album.cover_xl,l:h.album.title,s:h.artist?h.artist.name:''}));
+  try{const L=await trackHits(t.artist==='Artiste inconnu'?t.title:t.artist+' '+t.title).catch(()=>[]);const seen=new Set();
+    const I=await itunesHits(t.artist==='Artiste inconnu'?t.title:t.artist+' '+cleanT(t.title)).catch(()=>[]);
+    const items=[...L.filter(h=>h.album&&!isPh(h.album.cover_xl)&&!seen.has(h.album.cover_xl)&&seen.add(h.album.cover_xl)).slice(0,10).map(h=>({u:h.album.cover_xl,l:h.album.title,s:'Deezer · '+(h.artist?h.artist.name:'')})),...I.filter(h=>!seen.has(h.cover)&&seen.add(h.cover)).slice(0,8).map(h=>({u:h.cover,l:h.album||h.title,s:'Apple Music · '+h.artist}))];
     pickSheet('Choisis la pochette de « '+t.title+' »',items,'setcov',`data-a="${id}"`)}
   catch(e){openSheet('<h3>Pas de connexion</h3><p class="a" style="white-space:normal;margin:0">Il faut internet pour chercher les pochettes.</p><div class="btns"><button class="btn" data-act="close">OK</button></div>',{nofocus:1})}
 }
@@ -414,6 +430,7 @@ async function autoArt(force){
         let h=t.artist==='Artiste inconnu'?null:pickHit(t,await jsonp('https://api.deezer.com/search?q='+encodeURIComponent('artist:"'+t.artist+'" track:"'+cleanT(t.title)+'"')+'&limit=10'));
         if(!h)h=pickHit(t,await jsonp('https://api.deezer.com/search?q='+q+'&limit=10'));
         if(!h&&t.artist!=='Artiste inconnu')h=pickHit(t,await jsonp('https://api.deezer.com/search?q='+encodeURIComponent(t.artist)+'&limit=5'));
+        if(!h&&t.artist!=='Artiste inconnu'){try{const I=await itunesHits(t.artist+' '+cleanT(t.title));const m=I.find(x=>same(x.artist,t.artist)&&same(x.title,t.title))||I.find(x=>same(x.artist,t.artist));if(m)h={album:{cover_xl:m.cover,title:m.album},artist:null,title:m.title}}catch(e){}}
         t.artTried=Date.now();
         if(h&&await applyHit(t,h))n++;
         await put('meta',t);
@@ -800,7 +817,7 @@ function settings(){
   <div class="f">Fond d'écran${sg('bg',[['artist','Pochette'],['colors','Couleurs'],['wall','Ma photo']])}</div>
   <label class="ob" style="justify-content:center">${ic('cam')}Choisir ma photo de fond<input type="file" accept="image/*" id="wallf"></label>
   <div class="f">Minuteur sommeil${sg('sleep',[[0,'Non'],[15,'15 min'],[30,'30 min'],[60,'1 h']])}</div>
-  <p class="note" id="stor2" style="margin:0"></p><p class="note" style="margin:0">Version 4 · photos d'artistes et paroles automatiques</p>
+  <p class="note" id="stor2" style="margin:0"></p><p class="note" style="margin:0">Version 5 · Deezer, Apple Music, Wikipédia et paroles automatiques</p>
   <div class="btns"><button class="btn pri" data-act="close">OK</button></div>`,{nofocus:1});
   storage('#stor2');
 }
