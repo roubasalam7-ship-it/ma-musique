@@ -287,9 +287,10 @@ const ini=s=>String(s).split(/\s+/).filter(Boolean).slice(0,2).map(w=>[...w][0])
 const hue=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%360;return h};
 const key=s=>String(s).toLocaleLowerCase('fr').normalize('NFD').replace(/[̀-ͯ]/g,'');
 const byTitle=(a,b)=>a.title.localeCompare(b.title,'fr');
-const tCover=t=>imgs.get('t:'+t.id)||(t.album&&imgs.get('al:'+t.album))||imgs.get('a:'+t.artist)||null;
-const aCover=a=>imgs.get('al:'+a.id)||imgs.get('a:'+a.artist)||null;
-const arCover=n=>imgs.get('a:'+n)||null;
+let artMap={};try{artMap=JSON.parse(localStorage.getItem('mm-artmap')||'{}')}catch(e){}
+const tCover=t=>imgs.get('t:'+t.id)||(t.album&&imgs.get('al:'+t.album))||(!t.artOff&&t.art)||(t.album&&AL(t.album)&&AL(t.album).art)||imgs.get('a:'+t.artist)||artMap[t.artist]||null;
+const aCover=a=>imgs.get('al:'+a.id)||a.art||imgs.get('a:'+a.artist)||artMap[a.artist]||null;
+const arCover=n=>imgs.get('a:'+n)||artMap[n]||null;
 const lCover=l=>{const t=l.ids.map(T).find(Boolean);return imgs.get('l:'+l.id)||(t&&tCover(t))||null};
 function cv(url,seed,txt,cls='',id=''){return `<span class="cv ${cls}"${id?` id="${id}"`:''} style="--h:${hue(seed)}${url?`;background-image:url(${url})`:''}">${url?'':`<b>${esc(txt)}</b>`}</span>`}
 const tCv=(t,cls)=>cv(tCover(t),t.artist,ini(t.artist),cls);
@@ -320,8 +321,49 @@ async function addFiles(list,forArtist,forAlbum){
     }catch(e){toast(e&&e.name==='QuotaExceededError'?'Plus de place sur l\'appareil':'Un fichier n\'a pas pu être ajouté');break}
   }
   if(n)toast(plural(n,'son ajouté','sons ajoutés'));
-  render();
+  render();setTimeout(()=>autoArt(),1500);
 }
+
+/* ---------- pochettes, photos et albums automatiques (Deezer) ---------- */
+function jsonp(url){return new Promise((res,rej)=>{const cb='jp'+uid(),sc=document.createElement('script');const clean=()=>{clearTimeout(to);delete window[cb];sc.remove()};const to=setTimeout(()=>{clean();rej(new Error('délai'))},9000);window[cb]=d=>{clean();res(d)};sc.onerror=()=>{clean();rej(new Error('réseau'))};sc.src=url+'&output=jsonp&callback='+cb;document.head.appendChild(sc)})}
+const same=(a,b)=>{a=key(a).replace(/[^a-z0-9]/g,'');b=key(b).replace(/[^a-z0-9]/g,'');return!!a&&!!b&&(a===b||a.includes(b)||b.includes(a))};
+let autoBusy=false,autoT=0;
+function pickHit(t,data){
+  const hits=(data&&data.data)||[];
+  return hits.find(h=>h.artist&&same(h.artist.name,t.artist)&&same(h.title,t.title))||hits.find(h=>h.artist&&same(h.artist.name,t.artist))||null;
+}
+async function applyHit(t,h){
+  let ch=false;
+  if(h.album&&h.album.cover_xl&&!t.art){t.art=h.album.cover_xl;ch=true}
+  if(h.artist&&h.artist.picture_xl&&!artMap[t.artist]&&!/\/artist\/\/|images\/artist\/\/|d41d8cd98f00b204e9800998ecf8427e/.test(h.artist.picture_xl)){artMap[t.artist]=h.artist.picture_xl;try{localStorage.setItem('mm-artmap',JSON.stringify(artMap))}catch(e){}ch=true}
+  if(!t.album&&!t.albumOff&&h.album&&h.album.title&&!same(h.album.title,t.title)){
+    let a=albums.find(x=>x.artist===t.artist&&key(x.name)===key(h.album.title));
+    if(!a){a={id:uid(),name:h.album.title,artist:t.artist,year:'',art:h.album.cover_xl||'',auto:true};albums.push(a);await put('albums',a)}
+    t.album=a.id;ch=true;
+  }
+  return ch;
+}
+async function autoArt(force){
+  if(autoBusy||set.autoArt===false||!navigator.onLine)return;autoBusy=true;let n=0;
+  try{
+    const todo=tracks.filter(t=>force||(!t.art&&!t.artOff&&(!t.artTried||Date.now()-t.artTried>3*864e5)));
+    for(const t of todo){
+      try{
+        const q=encodeURIComponent(t.artist==='Artiste inconnu'?t.title:t.artist+' '+t.title);
+        let h=pickHit(t,await jsonp('https://api.deezer.com/search?q='+q+'&limit=10'));
+        if(!h&&t.artist!=='Artiste inconnu')h=pickHit(t,await jsonp('https://api.deezer.com/search?q='+encodeURIComponent(t.artist)+'&limit=5'));
+        t.artTried=Date.now();
+        if(h&&await applyHit(t,h))n++;
+        await put('meta',t);
+        if(n&&n%3===0)render();
+      }catch(e){if(String(e.message)==='réseau')break}
+      await new Promise(r=>setTimeout(r,250));
+    }
+  }finally{autoBusy=false}
+  if(n){render();if(cur)updateNow();toast(plural(n,'son mis à jour','sons mis à jour')+' : pochettes et photos')}
+  else if(force)toast('Rien de nouveau trouvé');
+}
+window.addEventListener('online',()=>autoArt());
 
 /* ---------- navigation ---------- */
 let nav=[{v:'home'}],libSeg='artists',ctxs={},ck=0;
@@ -625,7 +667,7 @@ function editTrack(id){
   const t=T(id);if(!t)return;
   const opts=[...albums].sort((a,b)=>(a.artist===t.artist?-1:1)-(b.artist===t.artist?-1:1)||a.name.localeCompare(b.name,'fr')).map(a=>`<option value="${a.id}"${a.id===t.album?' selected':''}>${esc(a.name)} · ${esc(a.artist)}</option>`).join('');
   openSheet(`<form id="tform" class="box" style="padding:0;background:none;animation:none"><h3>Modifier le son</h3>
-  <div class="pick" id="tpick">${tCv(t)}<label class="ob">${ic('cam')}Photo du son<input type="file" accept="image/*" id="tcov"></label>${imgs.has('t:'+id)?`<button type="button" class="ob" data-act="rmtcov" data-a="${id}">Retirer</button>`:''}</div>
+  <div class="pick" id="tpick">${tCv(t)}<label class="ob">${ic('cam')}Photo du son<input type="file" accept="image/*" id="tcov"></label>${imgs.has('t:'+id)?`<button type="button" class="ob" data-act="rmtcov" data-a="${id}">Retirer</button>`:(t.art&&!t.artOff?`<button type="button" class="ob" data-act="rmauto" data-a="${id}">Mauvaise pochette ?</button>`:'')}</div>
   <label class="f">Titre<input id="ft" value="${esc(t.title)}" required></label>
   <label class="f">Artiste<input id="fa" value="${esc(t.artist)}" list="dla" required><datalist id="dla">${artOpts()}</datalist></label>
   <label class="f">Album<select id="fal"><option value="">Aucun (single)</option>${opts}<option value="__new">+ Nouvel album…</option></select></label>
@@ -673,6 +715,9 @@ function settings(){
   <div class="f">Transition entre les sons${sg('xf',[[0,'Aucune'],[3,'3 s'],[6,'6 s'],[10,'10 s']])}</div>
   <label class="tog">Mode compatible (si le son ne sort pas)<input type="checkbox" id="simple"${set.simple?' checked':''}></label>
   <p class="a" style="white-space:normal;margin:-10px 0 0">Lecture la plus simple possible : ça marche partout, mais sans fondus, son égal ni visualiseur. L'appli se recharge.</p>
+  <label class="tog">Pochettes, photos et albums automatiques<input type="checkbox" id="autoart"${set.autoArt!==false?' checked':''}></label>
+  <p class="a" style="white-space:normal;margin:-10px 0 0">Quand tu as internet, l'appli trouve toute seule la pochette de chaque son, la photo de l'artiste et l'album. Tes propres photos passent toujours en premier.</p>
+  <button class="ob" data-act="autonow" style="justify-content:center">Chercher les pochettes maintenant</button>
   <label class="tog">Son égal et doux<input type="checkbox" id="calm"${set.calm?' checked':''}></label>
   <p class="a" style="white-space:normal;margin:-10px 0 0">Le volume reste régulier d'un son à l'autre.</p>
   <div class="f">Fond d'écran${sg('bg',[['artist','Pochette'],['colors','Couleurs'],['wall','Ma photo']])}</div>
@@ -733,6 +778,8 @@ document.addEventListener('click',async e=>{
     case 'savefill':{const a=AL(d.a);for(const c of $$('#box input[type=checkbox]')){const t=T(c.value);const want=c.checked?a.id:(t.album===a.id?null:t.album);if(t.album!==want){t.album=want;await put('meta',t)}}closeSheet();render();if(cur)updateNow();toast('Album mis à jour');break}
     case 'delalb':{if(!b.dataset.c){b.dataset.c=1;b.textContent='Sûr ? Les sons restent';return}const id=d.a;for(const t of tracks)if(t.album===id){t.album=null;await put('meta',t)}await del('albums',id);await rmImg('al:'+id).catch(()=>{});albums=albums.filter(a=>a.id!==id);closeSheet();if(nav[nav.length-1].v==='album')back();else render();toast('Album supprimé');break}
     case 'artmenu':artMenu(d.a);break;
+    case 'autonow':closeSheet();toast('Recherche des pochettes…');tracks.forEach(t=>{if(!t.art)t.artTried=0});autoArt();break;
+    case 'rmauto':{const t=T(d.a);t.art='';t.artOff=true;await put('meta',t);editTrack(d.a);render();updateNow();break}
     case 'rmapic':await rmImg('a:'+d.a);closeSheet();render();updateNow();break;
   }
 });
@@ -745,7 +792,7 @@ document.addEventListener('submit',async e=>{
     t.title=$('#ft').value.trim()||t.title;t.artist=$('#fa').value.trim()||t.artist;t.lyrics=$('#fly').value;t.no=+$('#fno').value||0;
     const al=$('#fal').value;
     if(al==='__new'){await put('meta',t);sheetCtx.track=t.id;albumSheet(null,t.artist);return}
-    t.album=al||null;await put('meta',t);closeSheet();render();if(cur&&cur.id===t.id)updateNow();toast('Enregistré')}
+    if(!al&&t.album)t.albumOff=true;t.album=al||null;await put('meta',t);closeSheet();render();if(cur&&cur.id===t.id)updateNow();toast('Enregistré')}
   else if(f.id==='aform'){
     const id=sheetCtx.id||uid(),a=AL(id)||{id};const oldArtist=a.artist;
     a.name=$('#an').value.trim();a.artist=$('#aa').value.trim();a.year=$('#ay').value.trim();
@@ -775,6 +822,7 @@ document.addEventListener('change',async e=>{
   if(t.id==='calm'){set.calm=t.checked;applyCalm();modes();saveState()}
 });
 document.addEventListener('change',e=>{if(e.target.id==='simple'){set.simple=e.target.checked;saveState();toast('Rechargement…');setTimeout(()=>location.reload(),600)}});
+document.addEventListener('change',e=>{if(e.target.id==='autoart'){set.autoArt=e.target.checked;saveState();if(set.autoArt)autoArt()}});
 document.addEventListener('change',e=>{if(e.target.id==='calm'){set.calm=e.target.checked;applyCalm();modes();saveState()}});
 document.addEventListener('input',e=>{if(e.target.id==='sq'){sq=e.target.value.trim();searchRes()}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('#sheet').classList.contains('open'))closeSheet();else closePl()}});
@@ -790,7 +838,7 @@ $('#back').onclick=back;
   for(const t of tracks){t.plays??=0;t.lastPlayed??=0;t.album??=null}
   try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
   try{const st=db.transaction('imgs').objectStore('imgs');const[ks,vs]=await Promise.all([req(st.getAllKeys()),req(st.getAll())]);ks.forEach((k,i)=>{const u=URL.createObjectURL(vs[i]);if(k==='wall')wallUrl=u;else imgs.set(String(k),u)})}catch(e){}
-  show();storage('#stor');
+  show();storage('#stor');setTimeout(()=>autoArt(),2500);
   try{const s=JSON.parse(localStorage.getItem('mm-state')||'null');if(s){shuffle=!!s.shuffle;repeat=s.repeat||'off';ctxName=s.ctxName||ctxName;queue=(s.queue||[]).filter(id=>T(id));qi=s.qi??-1;if(s.id&&T(s.id)){if(qi<0||queue[qi]!==s.id){queue=tracks.map(t=>t.id);qi=queue.indexOf(s.id)}await playTrack(s.id,{at:s.t||0})}modes()}}catch(e){}
 })();
 }
