@@ -356,12 +356,12 @@ async function autoArt(force){
         if(h&&await applyHit(t,h))n++;
         await put('meta',t);
         if(n&&n%3===0)render();
-      }catch(e){if(String(e.message)==='réseau')break}
+      }catch(e){if(force)toast('Impossible de joindre Deezer : vérifie ta connexion');if(String(e.message)==='réseau')break}
       await new Promise(r=>setTimeout(r,250));
     }
   }finally{autoBusy=false}
   if(n){render();if(cur)updateNow();toast(plural(n,'son mis à jour','sons mis à jour')+' : pochettes et photos')}
-  else if(force)toast('Rien de nouveau trouvé');
+  else if(force)toast('Aucune pochette trouvée sur Deezer pour tes sons');
 }
 window.addEventListener('online',()=>autoArt());
 
@@ -723,7 +723,7 @@ function settings(){
   <div class="f">Fond d'écran${sg('bg',[['artist','Pochette'],['colors','Couleurs'],['wall','Ma photo']])}</div>
   <label class="ob" style="justify-content:center">${ic('cam')}Choisir ma photo de fond<input type="file" accept="image/*" id="wallf"></label>
   <div class="f">Minuteur sommeil${sg('sleep',[[0,'Non'],[15,'15 min'],[30,'30 min'],[60,'1 h']])}</div>
-  <p class="note" id="stor2" style="margin:0"></p>
+  <p class="note" id="stor2" style="margin:0"></p><p class="note" style="margin:0">Version 3 · pochettes automatiques</p>
   <div class="btns"><button class="btn pri" data-act="close">OK</button></div>`,{nofocus:1});
   storage('#stor2');
 }
@@ -778,7 +778,7 @@ document.addEventListener('click',async e=>{
     case 'savefill':{const a=AL(d.a);for(const c of $$('#box input[type=checkbox]')){const t=T(c.value);const want=c.checked?a.id:(t.album===a.id?null:t.album);if(t.album!==want){t.album=want;await put('meta',t)}}closeSheet();render();if(cur)updateNow();toast('Album mis à jour');break}
     case 'delalb':{if(!b.dataset.c){b.dataset.c=1;b.textContent='Sûr ? Les sons restent';return}const id=d.a;for(const t of tracks)if(t.album===id){t.album=null;await put('meta',t)}await del('albums',id);await rmImg('al:'+id).catch(()=>{});albums=albums.filter(a=>a.id!==id);closeSheet();if(nav[nav.length-1].v==='album')back();else render();toast('Album supprimé');break}
     case 'artmenu':artMenu(d.a);break;
-    case 'autonow':closeSheet();toast('Recherche des pochettes…');tracks.forEach(t=>{if(!t.art)t.artTried=0});autoArt();break;
+    case 'autonow':closeSheet();toast('Recherche des pochettes…');tracks.forEach(t=>{if(!t.art)t.artTried=0});autoArt(true);break;
     case 'rmauto':{const t=T(d.a);t.art='';t.artOff=true;await put('meta',t);editTrack(d.a);render();updateNow();break}
     case 'rmapic':await rmImg('a:'+d.a);closeSheet();render();updateNow();break;
   }
@@ -843,5 +843,5 @@ $('#back').onclick=back;
 })();
 }
 </script>
-<script>if('serviceWorker' in navigator&&isSecureContext)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
+<script>if('serviceWorker' in navigator&&isSecureContext)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})</script>
 </body></html>
