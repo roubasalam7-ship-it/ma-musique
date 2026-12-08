@@ -1181,7 +1181,7 @@ function updateNow(){
   $('#pfav').innerHTML=ic(t.fav?'heart':'heartO');$('#pfav').classList.toggle('on',!!t.fav);
   $('#pctx').textContent=ctxName;
   document.title=t.title+' · '+t.artist;
-  if('mediaSession' in navigator){try{navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album&&AL(t.album)?AL(t.album).name:'ROUBA',artwork:c?[{src:c,sizes:'512x512'}]:[]})}catch(e){}}
+  if('mediaSession' in navigator){try{navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album&&AL(t.album)?AL(t.album).name:'ROUBA',artwork:c?[{src:c,sizes:'512x512'}]:[]})}catch(e){}lockMeta(t,c)}
   applyBg();markRows();updateUp();setTheme(c,t.artist);setMS();for(const id of['#pt','#pa','#mt','#ma']){const e=$(id);e.classList.remove('fadein');void e.offsetWidth;e.classList.add('fadein')}
 }
 function applyBg(){
@@ -1405,7 +1405,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 20</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 21</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
@@ -1472,6 +1472,7 @@ document.addEventListener('click',async e=>{
     case 'wrapped':wrapped();break;
     case 'fx':fxSheet();break;
     case 'setfx':setFx(d.a);fxSheet();break;
+    case 'lsart':set.lsart=d.a==='1';saveState();if(cur)updateNow();fxSheet();break;
     case 'vz':closeSheet();openVz();break;
     case 'run':closeSheet();openRun();break;
     case 'glogin':gLogin();break;
@@ -1834,6 +1835,7 @@ function fxSheet(){
   <div class="fxs">${o('off','Normal','Le son tel quel')}${o('8d','🎧 Son 8D','La musique tourne autour de ta tête (écouteurs)')}${o('concert','🎤 Concert','Comme dans une salle de concert')}${o('stade','🏟️ Stade','Énorme écho de stade')}</div>
   <button class="fxbig" data-act="vz"><span>🌌</span><div><b>Visuel 3D plein écran</b><small>Des particules qui dansent sur les basses</small></div></button>
   <button class="fxbig" data-act="run"><span>🏃</span><div><b>Mode Course${run.on?' · activé':''}</b><small>Des sons au rythme de tes pas</small></div></button>
+  <p class="a" style="white-space:normal;margin:16px 0 0">Écran verrouillé</p><div class="fxs"><button data-act="lsart" data-a="1" aria-pressed="${set.lsart!==false}"><b>🌠 Pochette ROUBA</b><small>Ta pochette dans un anneau néon</small></button><button data-act="lsart" data-a="0" aria-pressed="${set.lsart===false}"><b>Pochette simple</b><small>La pochette telle quelle</small></button></div>
   <div class="acts" style="margin-top:14px"><button class="ob" data-act="close">Fermer</button></div>`,{nofocus:true});
 }
 
@@ -2002,6 +2004,56 @@ els.forEach(el=>el.addEventListener('play',()=>{if(run.on&&cur&&!run.played.incl
 els.forEach(el=>el.addEventListener('pause',()=>{if(vzOn)vzInfo()}));
 $('#runin').addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;
   if(a==='runstart'){e.stopPropagation();runStart()}else if(a==='runstop'){e.stopPropagation();runStop()}else if(a==='runclose'){e.stopPropagation();closeRun()}},true);
+/* ---------- v21 : pochette ROUBA pour l'écran verrouillé ---------- */
+const lsCache=new Map();
+function lsLoad(src){return new Promise(r=>{if(!src)return r(null);const im=new Image();im.crossOrigin='anonymous';im.onload=()=>r(im);im.onerror=()=>r(null);im.src=src;setTimeout(()=>r(null),6000)})}
+async function lockArt(t,c){
+  const key=t.id+'|'+(c||'')+'|'+(t.bpm||'');if(lsCache.has(key))return lsCache.get(key);
+  const S=1024,cv=document.createElement('canvas');cv.width=cv.height=S;const g=cv.getContext('2d'),h=hue(t.artist),h2=(h+50)%360,cx=S/2,cy=S/2;
+  let seed=7;for(const ch of t.id+t.title)seed=(seed*31+ch.charCodeAt(0))>>>0;const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
+  // fond espace
+  let gr=g.createRadialGradient(cx,cy*.9,40,cx,cy,S*.75);gr.addColorStop(0,`hsl(${h} 85% 22%)`);gr.addColorStop(.55,`hsl(${(h+200)%360} 70% 8%)`);gr.addColorStop(1,'#02040c');g.fillStyle=gr;g.fillRect(0,0,S,S);
+  for(let i=0;i<260;i++){const x=rnd()*S,y=rnd()*S,r=rnd()*1.8+.3;g.fillStyle=`hsla(${(h+rnd()*90)%360} 90% ${70+rnd()*30}% / ${.25+rnd()*.6})`;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+  // grille en perspective (sol néon)
+  g.save();g.globalAlpha=.22;g.strokeStyle=`hsl(${h2} 95% 60%)`;g.lineWidth=2;
+  for(let i=0;i<9;i++){const y=S*.78+Math.pow(i/8,2)*S*.24;g.beginPath();g.moveTo(0,y);g.lineTo(S,y);g.stroke()}
+  for(let i=-10;i<=10;i++){g.beginPath();g.moveTo(cx+i*28,S*.78);g.lineTo(cx+i*150,S);g.stroke()}g.restore();
+  // anneaux d'orbite
+  const R=S*.3;
+  g.save();g.translate(cx,cy);g.rotate(-.35);g.scale(1,.32);g.strokeStyle=`hsla(${h2} 100% 70% / .35)`;g.lineWidth=3;g.beginPath();g.arc(0,0,R*1.75,0,7);g.stroke();g.restore();
+  // onde circulaire unique au son
+  const N=144,ph=[rnd()*6,rnd()*6,rnd()*6,rnd()*6],fr=[2+Math.floor(rnd()*3),5+Math.floor(rnd()*4),9+Math.floor(rnd()*6),17+Math.floor(rnd()*8)];
+  g.save();g.lineCap='round';g.shadowBlur=28;
+  for(let k=0;k<N;k++){const a=k/N*Math.PI*2-Math.PI/2,u=k/N*Math.PI*2;
+    let v=.5+.22*Math.sin(u*fr[0]+ph[0])+.14*Math.sin(u*fr[1]+ph[1])+.09*Math.sin(u*fr[2]+ph[2])+.06*Math.sin(u*fr[3]+ph[3]);v=Math.max(.06,Math.min(1,v+(rnd()-.5)*.12));
+    const l=18+v*v*S*.15,r0=R+26,col=`hsl(${(h+(k/N)*120)%360} 100% ${60+v*18}%)`;g.strokeStyle=col;g.shadowColor=col;g.lineWidth=9;
+    g.beginPath();g.moveTo(cx+Math.cos(a)*r0,cy+Math.sin(a)*r0);g.lineTo(cx+Math.cos(a)*(r0+l),cy+Math.sin(a)*(r0+l));g.stroke()}
+  g.restore();
+  // halo + anneau néon
+  gr=g.createRadialGradient(cx,cy,R*.9,cx,cy,R*1.5);gr.addColorStop(0,`hsla(${h} 100% 60% / .55)`);gr.addColorStop(1,'transparent');g.fillStyle=gr;g.beginPath();g.arc(cx,cy,R*1.5,0,7);g.fill();
+  g.save();g.shadowBlur=40;g.shadowColor=`hsl(${h2} 100% 65%)`;g.strokeStyle='#fff';g.lineWidth=8;g.beginPath();g.arc(cx,cy,R+8,0,7);g.stroke();g.restore();
+  // pochette ronde
+  const drawCover=im=>{g.save();g.beginPath();g.arc(cx,cy,R,0,7);g.clip();
+    if(im){const s=Math.max(2*R/im.width,2*R/im.height),w=im.width*s,hh=im.height*s;g.drawImage(im,cx-w/2,cy-hh/2,w,hh)}
+    else{const q=g.createLinearGradient(cx-R,cy-R,cx+R,cy+R);q.addColorStop(0,`hsl(${h} 80% 45%)`);q.addColorStop(1,`hsl(${(h+200)%360} 80% 20%)`);g.fillStyle=q;g.fillRect(cx-R,cy-R,2*R,2*R);
+      g.fillStyle='#fff';g.font=`900 ${R*.8}px system-ui,sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(String(ini(t.artist)||'R'),cx,cy+R*.04)}
+    const sh=g.createLinearGradient(cx-R,cy-R,cx+R*.3,cy+R*.3);sh.addColorStop(0,'rgba(255,255,255,.22)');sh.addColorStop(.5,'rgba(255,255,255,0)');g.fillStyle=sh;g.fillRect(cx-R,cy-R,2*R,2*R);g.restore()};
+  const im=await lsLoad(c);if(c&&!im)return null;drawCover(im);
+  // point lumineux sur l'orbite + marque
+  g.save();g.shadowBlur=30;g.shadowColor='#fff';g.fillStyle='#fff';const oa=rnd()*Math.PI*2;g.translate(cx,cy);g.rotate(-.35);g.beginPath();g.arc(Math.cos(oa)*R*1.75,Math.sin(oa)*R*1.75*.32,9,0,7);g.fill();g.restore();
+  g.fillStyle='rgba(255,255,255,.85)';g.font='800 34px system-ui,sans-serif';g.textAlign='left';g.textBaseline='alphabetic';g.fillText('ROUBA',44,S-44);
+  if(t.bpm){g.textAlign='right';g.fillStyle=`hsl(${h2} 100% 75%)`;g.fillText(Math.round(t.bpm)+' BPM',S-44,S-44)}
+  let blob=null;try{blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.9))}catch(e){}
+  if(!blob&&im&&c)return lockArt(t,null);
+  if(!blob)return null;const url=URL.createObjectURL(blob);
+  lsCache.set(key,url);if(lsCache.size>8){const k0=lsCache.keys().next().value;URL.revokeObjectURL(lsCache.get(k0));lsCache.delete(k0)}
+  return url;
+}
+async function lockMeta(t,c){
+  if(!('mediaSession' in navigator)||set.lsart===false)return;
+  const url=await lockArt(t,c).catch(()=>null);if(!url||cur!==t)return;
+  try{navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album&&AL(t.album)?AL(t.album).name:'ROUBA',artwork:[{src:url,sizes:'1024x1024',type:'image/jpeg'}]})}catch(e){}
+}
 /* ---------- animations ---------- */
 function burst(x,y,n=22,heart=false){
   const b=document.createElement('div');b.className='burst';b.style.left=x+'px';b.style.top=y+'px';
