@@ -759,7 +759,7 @@ function updateNow(){
   $('#pctx').textContent=ctxName;
   document.title=t.title+' · '+t.artist;
   if('mediaSession' in navigator){try{navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album&&AL(t.album)?AL(t.album).name:'Ma Musique',artwork:c?[{src:c,sizes:'512x512'}]:[]})}catch(e){}}
-  applyBg();markRows();updateUp();setTheme(c,t.artist);for(const id of['#pt','#pa','#mt','#ma']){const e=$(id);e.classList.remove('fadein');void e.offsetWidth;e.classList.add('fadein')}
+  applyBg();markRows();updateUp();setTheme(c,t.artist);setMS();for(const id of['#pt','#pa','#mt','#ma']){const e=$(id);e.classList.remove('fadein');void e.offsetWidth;e.classList.add('fadein')}
 }
 function applyBg(){
   const src=set.bg==='wall'?wallUrl:set.bg==='artist'&&cur?tCover(cur):null,bi=$('#bgi');
@@ -769,7 +769,7 @@ function playState(){
   const p=!A().paused;
   $('#pp').innerHTML=ic(p?'pause':'play','c');$('#mpp').innerHTML=ic(p?'pause':'play','c');
   $('#pp').setAttribute('aria-label',p?'Pause':'Lecture');$('#mpp').setAttribute('aria-label',p?'Pause':'Lecture');
-  $('#pl').classList.toggle('paused',!p);document.body.classList.toggle('playing',p);if(p)beatLoop();if(p)drawViz();
+  $('#pl').classList.toggle('paused',!p);setMS();document.body.classList.toggle('playing',p);if(p)beatLoop();if(p)drawViz();
 }
 function modes(){
   $('#shf').innerHTML=ic('shuf','c');$('#shf').classList.toggle('on',shuffle);$('#shf').setAttribute('aria-pressed',shuffle);
@@ -863,7 +863,17 @@ const favT=async id=>{const t=T(id);if(!t)return;t.fav=!t.fav;await put('meta',t
 $('#mfav').onclick=()=>cur&&favT(cur.id);$('#pfav').onclick=()=>cur&&favT(cur.id);
 function openPl(){$('#pl').classList.add('open');$('#pl').setAttribute('aria-hidden','false');document.body.style.overflow='hidden';drawViz()}
 function closePl(){$('#pl').classList.remove('open');$('#pl').setAttribute('aria-hidden','true');document.body.style.overflow=''}
-if('mediaSession' in navigator){const ms=navigator.mediaSession;try{ms.setActionHandler('play',toggle);ms.setActionHandler('pause',()=>A().pause());ms.setActionHandler('nexttrack',()=>next(false));ms.setActionHandler('previoustrack',prev);ms.setActionHandler('seekto',d=>{A().currentTime=d.seekTime})}catch(e){}}
+function setMS(){
+  if(!('mediaSession' in navigator))return;const ms=navigator.mediaSession;
+  const h=(a,f)=>{try{ms.setActionHandler(a,f)}catch(e){}};
+  h('play',()=>{if(A().paused)toggle()});h('pause',()=>{if(!A().paused)A().pause()});
+  h('previoustrack',()=>prev());h('nexttrack',()=>next(false));
+  h('seekto',d=>{if(d&&d.seekTime!=null){A().currentTime=d.seekTime;xfading=false}});
+  // sans ça, l'iPhone affiche -10 s / +10 s au lieu de précédent / suivant
+  h('seekbackward',null);h('seekforward',null);
+  try{ms.playbackState=A().paused?'paused':'playing'}catch(e){}
+}
+setMS();
 
 /* minuteur */
 setInterval(()=>{
@@ -949,7 +959,7 @@ function settings(){
   <div class="f">Fond d'écran${sg('bg',[['artist','Pochette'],['colors','Couleurs'],['wall','Ma photo']])}</div>
   <label class="ob" style="justify-content:center">${ic('cam')}Choisir ma photo de fond<input type="file" accept="image/*" id="wallf"></label>
   <div class="f">Minuteur sommeil${sg('sleep',[[0,'Non'],[15,'15 min'],[30,'30 min'],[60,'1 h']])}</div>
-  <p class="note" id="stor2" style="margin:0"></p><p class="note" style="margin:0">Version 6 · nouveau design vivant</p>
+  <p class="note" id="stor2" style="margin:0"></p><p class="note" style="margin:0">Version 7 · boutons précédent / suivant sur l'écran verrouillé</p>
   <div class="btns"><button class="btn pri" data-act="close">OK</button></div>`,{nofocus:1});
   storage('#stor2');
 }
