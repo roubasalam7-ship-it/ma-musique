@@ -66,7 +66,7 @@ h2.sec button{font-size:13px;font-weight:700;color:var(--mute);min-height:32px;p
 .qt{display:flex;align-items:center;gap:12px;background:#ffffff12;border-radius:8px;overflow:hidden;text-align:start;font-weight:700;font-size:14px;min-height:60px;padding-inline-end:10px;transition:background .2s}
 .qt:hover{background:#ffffff22}.qt .cv{width:60px;height:60px;border-radius:0}
 .qt span:last-child{overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.shelf{display:grid;grid-auto-flow:column;grid-auto-columns:clamp(136px,38vw,180px);gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px;margin-inline:calc(-1 * max(4vw,12px));padding-inline:max(4vw,12px);scrollbar-width:none}
+.shelf{display:grid;grid-auto-flow:column;grid-auto-columns:clamp(136px,38vw,180px);gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px;margin-inline:calc(-1 * max(4vw,12px));padding-inline:max(4vw,12px);scroll-padding-inline:max(4vw,12px);scrollbar-width:none}
 .shelf::-webkit-scrollbar{display:none}
 .card{scroll-snap-align:start;text-align:start;display:grid;gap:8px;align-content:start;padding:0;border-radius:14px}
 .card .cv{width:100%;aspect-ratio:1;border-radius:10px;box-shadow:0 10px 28px #0008}
@@ -1422,7 +1422,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 25</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 26</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
