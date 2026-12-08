@@ -346,6 +346,33 @@ body.drop::after{content:"Lâche tes sons ici";position:fixed;inset:12px;z-index
 .rb .uav{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
 .rb.spin::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:2px solid transparent;border-top-color:var(--acc);animation:sp 1s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
+
+/* réglages */
+.sheet{padding-top:calc(env(safe-area-inset-top) + 10px)}
+.box{max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px)}
+.box.setbox{gap:8px;padding:0 16px 18px;background:linear-gradient(180deg,#0d1a3a,#081129 40%,#060d22);border:1px solid #7fe9ff1f;box-shadow:0 -10px 60px #19d6ff1a}
+.shead{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;margin:0 -16px;padding:16px 16px 10px;background:#0d1a3a;border-bottom:1px solid #ffffff0d;margin-bottom:4px}
+.shead h3{font-size:24px;font-weight:900;letter-spacing:-.02em}
+.xbtn{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#ffffff14;color:#fff}
+.xbtn .i{width:18px;height:18px}
+.sec{margin:12px 4px 0;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#7fe9ffb0}
+.grp{border-radius:18px;background:#ffffff0a;border:1px solid #ffffff0f;overflow:hidden}
+.grp>*+*{border-top:1px solid #ffffff0d}
+.srow{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:10px 14px;text-align:left;cursor:pointer;color:var(--ink);background:none;border-radius:0;position:relative}
+.srow:active{background:#ffffff0d}
+.st{flex:1;min-width:0;display:grid;gap:2px}.st b{font-size:15px;font-weight:700}.st small,.sblk small{color:var(--mute);font-size:12.5px;line-height:1.35;font-weight:500}
+.si{width:32px;height:32px;flex:none;border-radius:9px;display:grid;place-items:center;background:linear-gradient(135deg,#2ee6ff33,#2f6bff33);color:var(--acc)}
+.si .i{width:18px;height:18px}
+.chev{color:var(--mute);font-size:22px;line-height:1}
+.sblk{display:grid;gap:10px;padding:12px 14px}.sblk>b{font-size:15px;font-weight:700}
+.sblk .sg{background:#00000033}
+.swi{appearance:none;-webkit-appearance:none;position:relative!important;opacity:1!important;flex:none;width:51px!important;height:31px!important;border-radius:999px;background:#ffffff26;transition:background .25s;cursor:pointer;margin:0}
+.swi::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 6px #0006;transition:transform .25s cubic-bezier(.3,1.4,.5,1)}
+.swi:checked{background:linear-gradient(135deg,var(--acc),var(--acc2))}
+.swi:checked::after{transform:translateX(20px)}
+.sfoot{margin:6px 4px 0;text-align:center;color:var(--mute);font-size:12px}
+.setbox .acct{margin:0;border-radius:18px}
+.setbox #acctbox .acts2{margin:8px 0 0}
 </style></head><body><div id="splash" aria-hidden="true"><svg viewBox="0 0 256 256"><defs><linearGradient id="spg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b8fbff"/><stop offset=".4" stop-color="#2fe6ff"/><stop offset="1" stop-color="#2f6bff"/></linearGradient></defs><circle class="ring" cx="128" cy="128" r="90"/><g transform="translate(128 131) skewX(-10) translate(-128 -131)"><path class="ms" d="M90 190V72h41a33 33 0 0 1 0 66h-41M131 138l45 52"/></g></svg><p><span style="--d:0">R</span><span style="--d:1">O</span><span style="--d:2">U</span><span style="--d:3">B</span><span style="--d:4">A</span></p></div>
 <div id="bg"><div class="bt"><div class="m m1"></div><div class="m m2"></div><div class="m m3"></div></div><div id="bgi"></div></div>
 
@@ -1103,25 +1130,37 @@ function artMenu(n){
 }
 function settings(){
   const sg=(k,opts)=>`<div class="sg" data-k="${k}">${opts.map(([v,l])=>`<button data-x="${v}" aria-pressed="${String(k==='sleep'?(sleepAt?sleepMin:0):set[k])===String(v)}">${l}</button>`).join('')}</div>`;
-  openSheet(`<h3>Réglages</h3>
+  const sw=(id,on,title,sub)=>`<label class="srow"><span class="st"><b>${title}</b>${sub?`<small>${sub}</small>`:''}</span><input type="checkbox" class="swi" id="${id}"${on?' checked':''}></label>`;
+  const go=(attrs,icon,title,sub)=>`<button class="srow" ${attrs}><span class="si">${ic(icon)}</span><span class="st"><b>${title}</b>${sub?`<small>${sub}</small>`:''}</span><span class="chev">›</span></button>`;
+  openSheet(`<div class="shead"><h3>Réglages</h3><button class="xbtn" data-act="close" aria-label="Fermer">${ic('x')}</button></div>
   ${acctBox()}
-  <div class="f">Transition entre les sons${sg('xf',[[0,'Aucune'],[3,'3 s'],[6,'6 s'],[10,'10 s']])}</div>
-  <label class="tog">Mode compatible (si le son ne sort pas)<input type="checkbox" id="simple"${set.simple?' checked':''}></label>
-  <p class="a" style="white-space:normal;margin:-10px 0 0">Lecture la plus simple possible : ça marche partout, mais sans fondus, son égal ni visualiseur. L'appli se recharge.</p>
-  <label class="tog">Pochettes, photos et albums automatiques<input type="checkbox" id="autoart"${set.autoArt!==false?' checked':''}></label>
-  <p class="a" style="white-space:normal;margin:-10px 0 0">Quand tu as internet, l'appli trouve toute seule la pochette de chaque son, la photo de l'artiste et l'album. Tes propres photos passent toujours en premier.</p>
-  <button class="ob" data-act="autonow" style="justify-content:center">Chercher les pochettes maintenant</button>
-  <label class="tog">Son égal et doux<input type="checkbox" id="calm"${set.calm?' checked':''}></label>
-  <p class="a" style="white-space:normal;margin:-10px 0 0">Le volume reste régulier d'un son à l'autre.</p>
-  <div class="f">Fond d'écran${sg('bg',[['artist','Pochette'],['colors','Couleurs'],['wall','Ma photo']])}</div>
-  <label class="ob" style="justify-content:center">${ic('cam')}Choisir ma photo de fond<input type="file" accept="image/*" id="wallf"></label>
-  <button class="ob" data-act="transfer" style="justify-content:center">${ic('disc')}Même musique sur PC et téléphone</button>
-  <div class="f">Boutons de l'écran verrouillé${sg('lock',[['tracks','⏮ ⏭ Changer de son'],['seek','−10 s / +10 s'],['both','Les deux (Android)']])}</div>
-  <p class="a" style="white-space:normal;margin:-6px 0 0">Sur iPhone, il n'y a de la place que pour un seul des deux. La barre de progression reste toujours glissable.</p>
-  <div class="f">Minuteur sommeil${sg('sleep',[[0,'Non'],[15,'15 min'],[30,'30 min'],[60,'1 h']])}</div>
-  <p class="note" id="stor2" style="margin:0"></p><p class="note" style="margin:0">Version 11 · compte Google : ta musique sur tous tes appareils</p>
-  <div class="btns"><button class="btn pri" data-act="close">OK</button></div>`,{nofocus:1});
-  storage('#stor2');
+  <div class="sec">Lecture</div>
+  <div class="grp">
+    <div class="sblk"><b>Transition entre les sons</b>${sg('xf',[[0,'Aucune'],[3,'3 s'],[6,'6 s'],[10,'10 s']])}</div>
+    ${sw('calm',set.calm,'Son égal et doux','Le volume reste régulier d\'un son à l\'autre')}
+    <div class="sblk"><b>Minuteur sommeil</b>${sg('sleep',[[0,'Non'],[15,'15 min'],[30,'30 min'],[60,'1 h']])}</div>
+  </div>
+  <div class="sec">Apparence</div>
+  <div class="grp">
+    <div class="sblk"><b>Fond d'écran</b>${sg('bg',[['artist','Pochette'],['colors','Couleurs'],['wall','Ma photo']])}</div>
+    <label class="srow"><span class="si">${ic('cam')}</span><span class="st"><b>Choisir ma photo de fond</b></span><span class="chev">›</span><input type="file" accept="image/*" id="wallf"></label>
+  </div>
+  <div class="sec">Ma musique</div>
+  <div class="grp">
+    ${sw('autoart',set.autoArt!==false,'Pochettes et photos automatiques','Trouvées sur internet. Tes propres photos passent en premier')}
+    ${go('data-act="autonow"','up','Chercher les pochettes maintenant')}
+    ${go('data-act="transfer"','disc','Fichier de transfert','Copier ta musique sans compte Google')}
+  </div>
+  <div class="sec">Écran verrouillé</div>
+  <div class="grp">
+    <div class="sblk">${sg('lock',[['tracks','⏮ ⏭ Changer'],['seek','−10 / +10 s'],['both','Les deux']])}<small>Sur iPhone, un seul des deux s'affiche. « Les deux » marche sur Android.</small></div>
+  </div>
+  <div class="sec">Dépannage</div>
+  <div class="grp">
+    ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
+  </div>
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 12</p>`,{nofocus:1});
+  $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
 async function storage(sel){try{if(navigator.storage&&navigator.storage.estimate){const e=await navigator.storage.estimate();const mo=x=>(x/1048576).toFixed(0)+' Mo';const el=$(sel);if(el)el.textContent=`${plural(tracks.length,'son','sons')} · ${mo(e.usage||0)} utilisés sur environ ${mo(e.quota||0)} disponibles sur cet appareil.`}}catch(e){}}
@@ -1361,7 +1400,7 @@ async function syncNow(manual){
     if(down)celebrate();
   }catch(e){
     if(e.auth){syncMsg='Reconnecte-toi pour synchroniser';if(shown)progEnd(syncMsg);if(manual)gAuth(true)}
-    else{syncMsg=e.message||'Erreur de synchro';if(shown)progEnd('Synchro impossible');if(manual)toast(syncMsg)}
+    else{syncMsg=(e instanceof TypeError||/fetch|network/i.test(e.message||''))?'Pas de connexion à Google, réessaie plus tard':(e.message||'Erreur de synchro');if(shown)progEnd('Synchro impossible');if(manual)toast(syncMsg)}
   }finally{syncing=false;acctBadge();render();if(cur)updateNow();if($('#acctbox'))$('#acctbox').outerHTML=acctBox()}
 }
 function ago(t){if(!t)return'jamais';const m=Math.round((Date.now()-t)/60000);return m<1?'à l\'instant':m<60?`il y a ${m} min`:m<1440?`il y a ${Math.round(m/60)} h`:new Date(t).toLocaleDateString('fr-FR')}
