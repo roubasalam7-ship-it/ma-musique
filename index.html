@@ -289,6 +289,8 @@ h1.hi{background:linear-gradient(100deg,#fff 30%,color-mix(in srgb,var(--c1) 70%
 .toast{transition:transform .5s cubic-bezier(.34,1.5,.5,1)}
 .box{animation:sheet .4s cubic-bezier(.2,.9,.2,1)}@keyframes sheet{from{transform:translateY(60px);opacity:0}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:.01ms!important}}
+.sk10{font-weight:800;font-size:14px;color:#ffffffcc;border:1.5px solid #ffffff40;border-radius:999px!important;min-width:52px;transition:transform .15s,background .2s}.sk10:active{transform:scale(.9);background:#ffffff22}
+.pex{gap:6px}
 </style></head><body>
 <div id="bg"><div class="bt"><div class="m m1"></div><div class="m m2"></div><div class="m m3"></div></div><div id="bgi"></div></div>
 
@@ -332,7 +334,9 @@ h1.hi{background:linear-gradient(100deg,#fff 30%,color-mix(in srgb,var(--c1) 70%
     </div>
     <div class="pex">
       <button class="ib" id="tlyr" aria-label="Paroles"></button>
+      <button class="ib sk10" data-skip="-10" aria-label="Reculer de 10 secondes">−10</button>
       <div class="chips" id="chips"></div>
+      <button class="ib sk10" data-skip="10" aria-label="Avancer de 10 secondes">+10</button>
       <button class="ib" id="tq" aria-label="File d'attente"></button>
     </div>
     <div class="panel" id="panel"></div>
@@ -863,14 +867,18 @@ const favT=async id=>{const t=T(id);if(!t)return;t.fav=!t.fav;await put('meta',t
 $('#mfav').onclick=()=>cur&&favT(cur.id);$('#pfav').onclick=()=>cur&&favT(cur.id);
 function openPl(){$('#pl').classList.add('open');$('#pl').setAttribute('aria-hidden','false');document.body.style.overflow='hidden';drawViz()}
 function closePl(){$('#pl').classList.remove('open');$('#pl').setAttribute('aria-hidden','true');document.body.style.overflow=''}
+function skip(sec){const a=A();if(!a.duration)return;a.currentTime=Math.max(0,Math.min(a.duration-.5,a.currentTime+sec));xfading=false;toast((sec>0?'+':'')+sec+' s')}
 function setMS(){
   if(!('mediaSession' in navigator))return;const ms=navigator.mediaSession;
   const h=(a,f)=>{try{ms.setActionHandler(a,f)}catch(e){}};
   h('play',()=>{if(A().paused)toggle()});h('pause',()=>{if(!A().paused)A().pause()});
   h('previoustrack',()=>prev());h('nexttrack',()=>next(false));
   h('seekto',d=>{if(d&&d.seekTime!=null){A().currentTime=d.seekTime;xfading=false}});
-  // sans ça, l'iPhone affiche -10 s / +10 s au lieu de précédent / suivant
-  h('seekbackward',null);h('seekforward',null);
+  const lk=set.lock||'tracks';
+  // l'iPhone n'a que deux boutons : s'il y a « reculer / avancer », il les montre à la place de précédent / suivant
+  if(lk==='seek'){h('seekbackward',d=>skip(-((d&&d.seekOffset)||10)));h('seekforward',d=>skip((d&&d.seekOffset)||10));h('previoustrack',null);h('nexttrack',null)}
+  else if(lk==='both'){h('seekbackward',d=>skip(-((d&&d.seekOffset)||10)));h('seekforward',d=>skip((d&&d.seekOffset)||10))}
+  else{h('seekbackward',null);h('seekforward',null)}
   try{ms.playbackState=A().paused?'paused':'playing'}catch(e){}
 }
 setMS();
@@ -958,8 +966,10 @@ function settings(){
   <p class="a" style="white-space:normal;margin:-10px 0 0">Le volume reste régulier d'un son à l'autre.</p>
   <div class="f">Fond d'écran${sg('bg',[['artist','Pochette'],['colors','Couleurs'],['wall','Ma photo']])}</div>
   <label class="ob" style="justify-content:center">${ic('cam')}Choisir ma photo de fond<input type="file" accept="image/*" id="wallf"></label>
+  <div class="f">Boutons de l'écran verrouillé${sg('lock',[['tracks','⏮ ⏭ Changer de son'],['seek','−10 s / +10 s'],['both','Les deux (Android)']])}</div>
+  <p class="a" style="white-space:normal;margin:-6px 0 0">Sur iPhone, il n'y a de la place que pour un seul des deux. La barre de progression reste toujours glissable.</p>
   <div class="f">Minuteur sommeil${sg('sleep',[[0,'Non'],[15,'15 min'],[30,'30 min'],[60,'1 h']])}</div>
-  <p class="note" id="stor2" style="margin:0"></p><p class="note" style="margin:0">Version 7 · boutons précédent / suivant sur l'écran verrouillé</p>
+  <p class="note" id="stor2" style="margin:0"></p><p class="note" style="margin:0">Version 8 · choix des boutons de l'écran verrouillé, −10 / +10 dans le lecteur</p>
   <div class="btns"><button class="btn pri" data-act="close">OK</button></div>`,{nofocus:1});
   storage('#stor2');
 }
@@ -967,6 +977,7 @@ let sleepMin=0;
 async function storage(sel){try{if(navigator.storage&&navigator.storage.estimate){const e=await navigator.storage.estimate();const mo=x=>(x/1048576).toFixed(0)+' Mo';const el=$(sel);if(el)el.textContent=`${plural(tracks.length,'son','sons')} · ${mo(e.usage||0)} utilisés sur environ ${mo(e.quota||0)} disponibles sur cet appareil.`}}catch(e){}}
 
 /* ---------- clics ---------- */
+document.addEventListener('click',e=>{const k=e.target.closest('[data-skip]');if(k)skip(+k.dataset.skip)});
 document.addEventListener('click',e=>{const p=e.target.closest('.lrc p');if(p){A().currentTime=+p.dataset.lt;syncLrc(true)}});
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button,[data-act]');if(!b)return;const d=b.dataset;
@@ -983,7 +994,7 @@ document.addEventListener('click',async e=>{
   if(d.qrm){queue.splice(+d.qrm,1);updateUp();return}
   if(d.qup||d.qdown){const j=+(d.qup||d.qdown),k=d.qup?j-1:j+1;if(k>qi&&k<queue.length){[queue[j],queue[k]]=[queue[k],queue[j]];updateUp()}return}
   if(d.x!==undefined){const g=b.closest('.sg');if(!g)return;const k=g.dataset.k,v=d.x;
-    if(k==='xf')set.xf=+v;else if(k==='bg'){set.bg=v;if(v==='wall'&&!wallUrl)toast('Choisis d\'abord ta photo juste en dessous');applyBg()}
+    if(k==='xf')set.xf=+v;else if(k==='lock'){set.lock=v;setMS();toast('C\'est réglé. Si l\'écran verrouillé ne change pas, mets pause puis relance.')}else if(k==='bg'){set.bg=v;if(v==='wall'&&!wallUrl)toast('Choisis d\'abord ta photo juste en dessous');applyBg()}
     else{sleepMin=+v;sleepAt=+v?Date.now()+v*60000:0;if(bus)bus.gain.setTargetAtTime(set.calm?1.35:1,ctx.currentTime,.2)}
     g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));modes();saveState();return}
   switch(d.act){
