@@ -373,7 +373,110 @@ body.drop::after{content:"Lâche tes sons ici";position:fixed;inset:12px;z-index
 .sfoot{margin:6px 4px 0;text-align:center;color:var(--mute);font-size:12px}
 .setbox .acct{margin:0;border-radius:18px}
 .setbox #acctbox .acts2{margin:8px 0 0}
-</style></head><body><div id="splash" aria-hidden="true"><svg viewBox="0 0 256 256"><defs><linearGradient id="spg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b8fbff"/><stop offset=".4" stop-color="#2fe6ff"/><stop offset="1" stop-color="#2f6bff"/></linearGradient></defs><circle class="ring" cx="128" cy="128" r="90"/><g transform="translate(128 131) skewX(-10) translate(-128 -131)"><path class="ms" d="M90 190V72h41a33 33 0 0 1 0 66h-41M131 138l45 52"/></g></svg><p><span style="--d:0">R</span><span style="--d:1">O</span><span style="--d:2">U</span><span style="--d:3">B</span><span style="--d:4">A</span></p></div>
+
+/* ====== v13 futuriste ====== */
+#splash{overflow:hidden;background:#030716}
+#splash .au{position:absolute;width:70vmax;height:70vmax;border-radius:50%;filter:blur(60px);opacity:.55;animation:aur 6s ease-in-out infinite alternate}
+#splash .a1{background:#1a5bff;left:-30vmax;top:-20vmax}
+#splash .a2{background:#14d2ff;right:-35vmax;bottom:-25vmax;animation-delay:-2s;opacity:.4}
+#splash .a3{background:#5b2bff;left:10vmax;bottom:-45vmax;opacity:.3;animation-delay:-4s}
+@keyframes aur{to{transform:translate(8vmax,6vmax) scale(1.15)}}
+#splash .stars,body::before{background-image:radial-gradient(1.5px 1.5px at 20% 30%,#fff9,transparent),radial-gradient(1px 1px at 70% 20%,#fff8,transparent),radial-gradient(1.2px 1.2px at 40% 80%,#9ff,transparent),radial-gradient(1px 1px at 85% 65%,#fff7,transparent),radial-gradient(1.5px 1.5px at 10% 70%,#7fe9ff,transparent),radial-gradient(1px 1px at 55% 45%,#fff6,transparent);background-size:220px 220px}
+#splash .stars{position:absolute;inset:0;animation:drift 20s linear infinite;opacity:.8}
+@keyframes drift{to{background-position:0 -440px}}
+#splash .scan{position:absolute;left:0;right:0;height:120px;top:-120px;background:linear-gradient(transparent,#2ee6ff22,transparent);animation:scan 1.6s ease-in-out .2s}
+@keyframes scan{to{top:110%}}
+#splash svg{z-index:2;position:relative}
+#splash .orbit{fill:none;stroke:#2ee6ff;stroke-width:1.5;stroke-dasharray:4 10;transform-origin:128px 128px;opacity:0;animation:orb 8s linear infinite,fin .6s ease .5s forwards}
+#splash .o2{stroke:#4d8bff;stroke-dasharray:60 30 6 30;animation:orb 12s linear infinite reverse,fin .6s ease .7s forwards}
+@keyframes orb{to{transform:rotate(360deg)}}@keyframes fin{to{opacity:.7}}
+#splash .lbar{position:absolute;bottom:14%;left:50%;width:140px;height:3px;margin-left:-70px;border-radius:3px;background:#ffffff14;overflow:hidden;z-index:2}
+#splash .lbar u{display:block;height:100%;width:0;background:linear-gradient(90deg,#2f6bff,#2ee6ff,#b8fbff);box-shadow:0 0 12px #2ee6ff;animation:load 1.7s cubic-bezier(.6,0,.2,1) forwards}
+@keyframes load{to{width:100%}}
+#splash p{z-index:2}
+/* étoiles discrètes derrière toute l'appli */
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.35;animation:drift 90s linear infinite}
+/* pochettes générées : néon */
+.cv:not([style*="url("]){background-color:#040b1f!important;background-image:radial-gradient(110% 80% at 0% 0%,hsl(var(--h,200) 95% 58% / .95),transparent 55%),radial-gradient(90% 80% at 100% 100%,hsl(calc(var(--h,200) + 60) 95% 58% / .85),transparent 60%),radial-gradient(60% 50% at 80% 15%,hsl(calc(var(--h,200) - 40) 100% 70% / .55),transparent 70%),linear-gradient(135deg,#0a1a44,#030713)!important;overflow:hidden}
+.cv:not([style*="url("]):not(.pcov)::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:repeating-linear-gradient(0deg,#ffffff08 0 1px,transparent 1px 14px),repeating-linear-gradient(90deg,#ffffff08 0 1px,transparent 1px 14px),linear-gradient(120deg,transparent 30%,#ffffff26 45%,transparent 60%);background-size:auto,auto,250% 100%;animation:sheen 5s ease-in-out infinite}
+@keyframes sheen{0%,60%{background-position:0 0,0 0,120% 0}100%{background-position:0 0,0 0,-120% 0}}
+.cv b{position:relative;z-index:1;background:linear-gradient(180deg,#fff 30%,#bff7ff);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 10px #0008) drop-shadow(0 0 14px hsl(var(--h,200) 100% 60% / .6))}
+/* en-tête accueil */
+.hhead{display:flex;align-items:flex-end;justify-content:space-between;margin:6px 0 14px}
+.hhead .hdate{margin:0 0 4px;text-transform:capitalize;letter-spacing:.06em;font-size:12px;color:#7fe9ffaa}
+.hhead h1.hi{margin:0;font-size:clamp(34px,9vw,60px)}
+.hhead h1.hi span{font-size:.6em}
+/* carte vedette */
+.feat{width:100%;text-align:left;color:inherit;font:inherit;position:relative;overflow:hidden;display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center;padding:16px;border-radius:26px;cursor:pointer;isolation:isolate;border:1px solid #7fe9ff33;background:linear-gradient(135deg,#0d2a6a,#071433 60%,#0a0f2e);box-shadow:0 20px 60px #0009,0 0 0 1px #ffffff08 inset,0 0 40px #19d6ff22;animation:pop .6s cubic-bezier(.2,.8,.2,1) both}
+.feat .fbg{position:absolute;inset:-20%;z-index:-2;background:center/cover;filter:blur(40px) saturate(1.6);opacity:.55}
+.feat .fgrid{position:absolute;inset:0;z-index:-1;background:linear-gradient(#030716 0%,transparent 30%,transparent 70%,#030716cc),repeating-linear-gradient(90deg,#7fe9ff10 0 1px,transparent 1px 28px),repeating-linear-gradient(0deg,#7fe9ff10 0 1px,transparent 1px 28px);mask:linear-gradient(90deg,transparent,#000 40%)}
+.feat::after{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1px;background:conic-gradient(from var(--fa,0deg),transparent 0 70%,#2ee6ff,#2f6bff,transparent);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:fspin 4s linear infinite;pointer-events:none}
+@property --fa{syntax:'<angle>';inherits:false;initial-value:0deg}
+@keyframes fspin{to{--fa:360deg}}
+.feat .fcv .cv{width:clamp(108px,30vw,150px)!important;height:auto;aspect-ratio:1;border-radius:18px;box-shadow:0 16px 40px #000c,0 0 30px #19d6ff44}
+.feat .fin{display:grid;gap:4px;min-width:0}
+.feat .fk{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:900;letter-spacing:.18em;color:#7fe9ff}
+.feat .live{width:8px;height:8px;border-radius:50%;background:#2ee6ff;box-shadow:0 0 10px #2ee6ff;animation:blink 1.4s ease-in-out infinite}
+@keyframes blink{50%{opacity:.25}}
+.feat .fin>b{font:400 clamp(26px,7vw,40px)/1 var(--D);text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.feat .fin>small{color:#c9d6f5;font-weight:600;font-size:14px}
+.feat .fplay{margin-top:8px;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--accink);box-shadow:0 0 0 6px #2ee6ff1a,0 10px 30px #19d6ff66;transition:transform .2s}
+.feat .fplay .i{width:24px;height:24px}
+.feat:active .fplay{transform:scale(.9)}
+.eqx{position:absolute;right:16px;top:16px;display:flex;gap:3px;align-items:flex-end;height:18px}
+.eqx b{width:3px;border-radius:2px;background:#2ee6ff;box-shadow:0 0 6px #2ee6ff;animation:eqx 1s ease-in-out infinite alternate}
+.eqx b:nth-child(2){animation-delay:-.3s}.eqx b:nth-child(3){animation-delay:-.6s}.eqx b:nth-child(4){animation-delay:-.15s}.eqx b:nth-child(5){animation-delay:-.45s}
+@keyframes eqx{from{height:3px}to{height:18px}}
+/* statistiques */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}
+.stats>div{padding:10px 6px;border-radius:16px;text-align:center;background:linear-gradient(180deg,#ffffff0d,#ffffff05);border:1px solid #ffffff10;animation:pop .5s cubic-bezier(.2,.8,.2,1) both}
+.stats>div:nth-child(2){animation-delay:60ms}.stats>div:nth-child(3){animation-delay:120ms}.stats>div:nth-child(4){animation-delay:180ms}
+.stats b{display:block;font:400 22px/1.1 var(--D);background:linear-gradient(180deg,#fff,#7ff0ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.stats small{color:var(--mute);font-size:11px;font-weight:700}
+/* tuiles rapides */
+.qt{border-radius:14px;border:1px solid #ffffff10;background:linear-gradient(90deg,#ffffff12,#ffffff06)!important}
+.qt .cv{border-radius:0}
+.qt:hover{border-color:#2ee6ff55;box-shadow:0 0 20px #19d6ff22}
+/* mixes */
+.mixes{grid-auto-columns:clamp(150px,42vw,200px)}
+.card.mix{position:relative}
+.card.mix .cv{border-radius:20px}
+.mixl{position:absolute;left:0;right:0;top:0;aspect-ratio:1;border-radius:20px;display:flex;flex-direction:column;justify-content:flex-end;padding:12px;pointer-events:none;background:linear-gradient(transparent 40%,#030716e6);font:400 22px/1 var(--D);text-transform:uppercase;color:#fff;overflow:hidden}
+.mixl i{font-style:normal;font:900 11px/1 Inter,sans-serif;letter-spacing:.25em;color:#7fe9ff;margin-bottom:4px}
+.mixl::before{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:linear-gradient(90deg,#2f6bff,#2ee6ff)}
+h2.sec{font-size:22px;letter-spacing:-.01em}
+/* barre du bas flottante */
+.tabs{left:10px!important;right:10px!important;bottom:calc(8px + env(safe-area-inset-bottom))!important;padding:4px!important;border-radius:26px;background:#0a1430d9!important;backdrop-filter:blur(22px) saturate(1.5);-webkit-backdrop-filter:blur(22px) saturate(1.5);border:1px solid #7fe9ff1f;box-shadow:0 16px 40px #000a,0 0 30px #19d6ff14}
+.tabs button[aria-current=page]{color:#fff;text-shadow:0 0 12px #2ee6ff}
+.tabs button[aria-current=page] .i{filter:drop-shadow(0 0 8px #2ee6ff)}
+.tabs .ind{top:auto!important;bottom:6px;box-shadow:0 0 10px var(--acc)}
+.mini{bottom:calc(84px + env(safe-area-inset-bottom))!important;border-radius:18px!important;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 12px 36px #000b,0 0 24px #19d6ff1a}
+.mini:not(.show){visibility:hidden}
+/* accueil vide */
+.w2{position:relative;text-align:center;display:grid;justify-items:center;gap:12px;padding:28px 8px 10px}
+.orb{position:relative;width:200px;height:200px;display:grid;place-items:center;margin-bottom:8px}
+.orb img{width:118px;border-radius:28%;box-shadow:0 20px 60px #000c,0 0 60px #19d6ff55;animation:float 5s ease-in-out infinite;position:relative;z-index:2}
+.orb i{position:absolute;inset:0;border-radius:50%;border:1.5px solid #2ee6ff55;animation:orb 10s linear infinite}
+.orb i:nth-child(1){border-style:dashed;border-color:#2ee6ff66}
+.orb i:nth-child(2){inset:18px;border-color:transparent;border-top-color:#4d8bff;border-right-color:#4d8bff88;animation-duration:3s}
+.orb i:nth-child(3){inset:-14px;border-color:#7fe9ff1a;animation:pulse 3s ease-out infinite}
+@keyframes pulse{0%{transform:scale(.85);opacity:1}100%{transform:scale(1.2);opacity:0}}
+.orb .dot{position:absolute;inset:0;animation:orb 6s linear infinite}
+.orb .dot::after{content:"";position:absolute;top:-4px;left:50%;width:8px;height:8px;border-radius:50%;background:#2ee6ff;box-shadow:0 0 14px #2ee6ff}
+.orb .d2{animation-duration:9s;animation-direction:reverse}.orb .d2::after{background:#4d8bff;box-shadow:0 0 14px #4d8bff}
+.orb .d3{inset:30px;animation-duration:4s}.orb .d3::after{width:5px;height:5px;background:#fff}
+.kick2{font-size:11px;font-weight:900;letter-spacing:.35em;color:#7fe9ff}
+.w2 h2{margin:0;font:400 clamp(44px,13vw,86px)/.92 var(--D);text-transform:uppercase}
+.w2 h2 em{font-style:normal;background:linear-gradient(90deg,#7ff0ff,#4d8bff,#7ff0ff);background-size:200% 100%;animation:shine 4s linear infinite alternate;-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 20px #19d6ff66)}
+.w2>p{margin:0;color:#b9c8ea;font-size:16px;font-weight:600}
+.w2b{display:grid;gap:10px;width:min(100%,360px);margin-top:10px}
+.w2b .gbtn{margin:0}
+.w2b .ob{justify-content:center;min-height:52px;font-size:15px;background:linear-gradient(135deg,var(--acc),var(--acc2))!important;border:0!important;color:var(--accink)!important;font-weight:800;box-shadow:0 10px 30px #19d6ff44}
+.feats{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:8px}
+.feats span{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:999px;background:#ffffff0b;border:1px solid #7fe9ff22;font-size:13px;font-weight:700;color:#cfe9ff}
+.feats .i{width:16px;height:16px;color:#2ee6ff}
+.w2 .tip{color:var(--mute);font-size:12.5px;max-width:34ch;margin:6px 0 0}
+</style></head><body><div id="splash" aria-hidden="true"><i class="au a1"></i><i class="au a2"></i><i class="au a3"></i><div class="stars"></div><div class="scan"></div><div class="lbar"><u></u></div><svg viewBox="0 0 256 256"><defs><linearGradient id="spg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b8fbff"/><stop offset=".4" stop-color="#2fe6ff"/><stop offset="1" stop-color="#2f6bff"/></linearGradient></defs><circle class="ring" cx="128" cy="128" r="90"/><circle class="orbit o1" cx="128" cy="128" r="104"/><circle class="orbit o2" cx="128" cy="128" r="120"/><g transform="translate(128 131) skewX(-10) translate(-128 -131)"><path class="ms" d="M90 190V72h41a33 33 0 0 1 0 66h-41M131 138l45 52"/></g></svg><p><span style="--d:0">R</span><span style="--d:1">O</span><span style="--d:2">U</span><span style="--d:3">B</span><span style="--d:4">A</span></p></div>
 <div id="bg"><div class="bt"><div class="m m1"></div><div class="m m2"></div><div class="m m3"></div></div><div id="bgi"></div></div>
 
 <header class="top" id="top">
@@ -778,17 +881,34 @@ const addLabel=(txt,attrs='')=>`<label class="ob">${ic('plus')}${txt}<input type
 
 const PAGES={
 home(){
-  if(!tracks.length)return `<div class="welcome"><div><h2>Ta musique.<br>Rien qu'à toi.</h2><p>Pas de pub. Connecte-toi avec Google pour retrouver ta musique sur ton téléphone et ton PC, ou ajoute tes sons directement.</p>${acct?'':`<button class="gbtn" data-act="glogin">${GLOGO}Se connecter avec Google</button>`}<ol><li>Appuie sur <b>Ajouter des sons</b> et choisis tes MP3 ou MP4.</li><li>Nomme-les « Artiste - Titre » pour qu'ils se rangent tout seuls.</li><li>Ajoute des photos et crée des albums dans chaque page artiste.</li></ol>${addLabel('Ajouter des sons')}</div><img alt="" src="${$('.logo img').src}"></div>`;
+  if(!tracks.length)return `<div class="w2"><div class="orb"><i></i><i></i><i></i><span class="dot d1"></span><span class="dot d2"></span><span class="dot d3"></span><img alt="" src="${$('.logo img').src}"></div>
+  <span class="kick2">ROUBA · MUSIC</span><h2>Ta musique.<br><em>Sans limite.</em></h2>
+  <p>Zéro pub. Hors ligne. Sur ton téléphone et ton PC.</p>
+  <div class="w2b">${acct?'':`<button class="gbtn" data-act="glogin">${GLOGO}Se connecter avec Google</button>`}${addLabel('Ajouter mes sons')}</div>
+  <div class="feats"><span>${ic('down')}Hors ligne</span><span>${ic('lyr')}Paroles</span><span>${ic('disc')}Sync Google</span><span>${ic('shuf')}Mixes</span></div>
+  <p class="tip">Astuce : nomme tes fichiers « Artiste - Titre » pour qu'ils se rangent tout seuls.</p></div>`;
   const h=new Date().getHours(),g=h<5?'Bonne nuit':h<12?'Bonjour':h<18?'Bon après-midi':'Bonsoir';
   const ar=artists(),favs=tracks.filter(t=>t.fav);
+  const recent=tracks.filter(t=>t.lastPlayed).sort((a,b)=>b.lastPlayed-a.lastPlayed).slice(0,12);
   const quick=[];
   if(favs.length)quick.push(`<button class="qt" data-go="favs"><span class="cv" style="--h:340;width:60px;height:60px">${ic('heart','c')}</span><span>Titres likés</span></button>`);
   [...ar].sort((a,b)=>b.last-a.last||b.plays-a.plays).slice(0,4).forEach(a=>quick.push(`<button class="qt" data-go="artist" data-a="${esc(a.name)}">${cv(arCover(a.name),a.name,ini(a.name))}<span>${esc(a.name)}</span></button>`));
   lists.slice(0,6-quick.length).forEach(l=>quick.push(`<button class="qt" data-go="list" data-a="${l.id}">${cv(lCover(l),l.name,ini(l.name))}<span>${esc(l.name)}</span></button>`));
-  const recent=tracks.filter(t=>t.lastPlayed).sort((a,b)=>b.lastPlayed-a.lastPlayed).slice(0,12);
   const top=tracks.filter(t=>t.plays).sort((a,b)=>b.plays-a.plays).slice(0,5);
   const added=[...tracks].sort((a,b)=>b.added-a.added).slice(0,12);
-  return `<h1 class="hi">${g}</h1><p class="hdate">${new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})} · ${plural(tracks.length,'son','sons')} · ${plural(ar.length,'artiste','artistes')}</p><div class="quick">${quick.join('')}</div>
+  const feat=cur||recent[0]||tracks[Math.floor((Date.now()/864e5)%tracks.length)],fk=reg(cur?(queue.length?queue:[feat.id]):(recent.length?recent.map(t=>t.id):tracks.map(t=>t.id)),cur?ctxName:'Pour toi');
+  const plays=tracks.reduce((s,t)=>s+(t.plays||0),0),mins=Math.round(tracks.reduce((s,t)=>s+(t.plays||0)*(t.dur||180),0)/60);
+  const topA=[...ar].sort((a,b)=>b.plays-a.plays)[0];
+  const mixes=[...ar].sort((a,b)=>b.plays-a.plays||b.n-a.n).slice(0,8).map(a=>{const k=reg(aTracks(a.name).map(t=>t.id),'Mix '+a.name);return`<button class="card mix" data-pshuf="${k}">${cv(arCover(a.name),a.name,ini(a.name))}<span class="mixl"><i>MIX</i>${esc(a.name)}</span><b>Mix ${esc(a.name)}</b><small>${plural(a.n,'son','sons')} · aléatoire</small></button>`}).join('');
+  return `<div class="hhead"><div><p class="hdate">${new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})}</p><h1 class="hi">${g}${acct&&acct.name?`<span>, ${esc(acct.name.split(' ')[0])}</span>`:''}</h1></div></div>
+  <button class="feat" data-play="${feat.id}" data-ctx="${fk}"><div class="fbg"${tCover(feat)?` style="background-image:url(${tCover(feat)})"`:''}></div><div class="fgrid"></div>
+    <div class="fcv">${tCv(feat)}</div>
+    <div class="fin"><span class="fk"><i class="live"></i>${cur?'EN LECTURE':recent.length?'REPRENDRE':'POUR TOI'}</span><b>${esc(feat.title)}</b><small>${esc(feat.artist)}</small>
+    <span class="fplay">${ic(cur&&!A().paused?'pause':'play')}</span></div>
+    <span class="eqx"><b></b><b></b><b></b><b></b><b></b></span></button>
+  <div class="stats"><div><b>${tracks.length}</b><small>${tracks.length>1?'sons':'son'}</small></div><div><b>${ar.length}</b><small>${ar.length>1?'artistes':'artiste'}</small></div><div><b>${mins>=60?Math.round(mins/60)+' h':mins+' min'}</b><small>d'écoute</small></div><div><b>${plays}</b><small>écoutes</small></div></div>
+  <div class="quick">${quick.join('')}</div>
+  ${mixes?`<h2 class="sec">Tes mixes</h2><div class="shelf mixes">${mixes}</div>`:''}
   ${recent.length?`<h2 class="sec">Écoutés récemment</h2><div class="shelf">${trkCards(recent,'Écoutés récemment')}</div>`:''}
   <h2 class="sec">Tes artistes <button data-go="lib-artists">Tout afficher</button></h2><div class="shelf">${ar.map(artCard).join('')}</div>
   ${albums.length?`<h2 class="sec">Tes albums <button data-go="lib-albums">Tout afficher</button></h2><div class="shelf">${albums.map(albCard).join('')}</div>`:''}
@@ -1159,7 +1279,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 12</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 13</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
