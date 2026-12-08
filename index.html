@@ -335,6 +335,17 @@ body.drop::after{content:"Lâche tes sons ici";position:fixed;inset:12px;z-index
 .mini .go{transition:transform .25s}
 .pl.drag{transition:none!important}
 @media (prefers-reduced-motion:reduce){#splash .ms{animation:none;stroke-dashoffset:0}.burst{display:none}}
+
+.gbtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin:12px 0 4px;padding:13px 16px;border-radius:999px;border:0;background:#fff;color:#1f1f1f;font:700 15px/1 inherit;cursor:pointer;box-shadow:0 8px 30px #19d6ff33}
+.gbtn svg{width:20px;height:20px;flex:none}
+.acct{display:flex;gap:12px;align-items:center;padding:14px;border-radius:18px;background:linear-gradient(135deg,#1a6bff22,#19d6ff14);border:1px solid #7fe9ff26;margin:0 0 6px}
+.acct img,.acct .av{width:48px;height:48px;border-radius:50%;flex:none;object-fit:cover;background:linear-gradient(135deg,var(--acc),var(--acc2));display:grid;place-items:center;color:var(--accink);font-weight:900;font-size:20px;box-shadow:0 0 0 2px #2ee6ff66}
+.acct b{display:block;font-size:16px}.acct small{display:block;color:var(--mute);font-size:12.5px;overflow:hidden;text-overflow:ellipsis}
+.acct .ss{color:var(--acc)}
+.acts2{display:flex;gap:8px;margin:0 0 4px}.acts2 .ob{flex:1;justify-content:center}
+.rb .uav{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
+.rb.spin::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:2px solid transparent;border-top-color:var(--acc);animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
 </style></head><body><div id="splash" aria-hidden="true"><svg viewBox="0 0 256 256"><defs><linearGradient id="spg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b8fbff"/><stop offset=".4" stop-color="#2fe6ff"/><stop offset="1" stop-color="#2f6bff"/></linearGradient></defs><circle class="ring" cx="128" cy="128" r="90"/><g transform="translate(128 131) skewX(-10) translate(-128 -131)"><path class="ms" d="M90 190V72h41a33 33 0 0 1 0 66h-41M131 138l45 52"/></g></svg><p><span style="--d:0">R</span><span style="--d:1">O</span><span style="--d:2">U</span><span style="--d:3">B</span><span style="--d:4">A</span></p></div>
 <div id="bg"><div class="bt"><div class="m m1"></div><div class="m m2"></div><div class="m m3"></div></div><div id="bgi"></div></div>
 
@@ -412,11 +423,11 @@ let db=null,tracks=[],albums=[],lists=[];const imgs=new Map();
 const req=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 const done=t=>new Promise((res,rej)=>{t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)});
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('ma-musique',3);r.onupgradeneeded=()=>{const d=r.result;for(const s of['meta','files','imgs','albums','lists'])if(!d.objectStoreNames.contains(s))['files','imgs'].includes(s)?d.createObjectStore(s):d.createObjectStore(s,{keyPath:'id'})};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
-async function put(st,v,k){const t=db.transaction(st,'readwrite');k===undefined?t.objectStore(st).put(v):t.objectStore(st).put(v,k);await done(t)}
-async function del(st,k){const t=db.transaction(st,'readwrite');t.objectStore(st).delete(k);await done(t)}
+async function put(st,v,k,quiet){if(!quiet&&(st==='meta'||st==='albums'||st==='lists')&&v&&typeof v==='object'){v.upd=Date.now();syncSoon()}const t=db.transaction(st,'readwrite');k===undefined?t.objectStore(st).put(v):t.objectStore(st).put(v,k);await done(t)}
+async function del(st,k,quiet){if(!quiet&&st!=='files')tomb(st+':'+k);const t=db.transaction(st,'readwrite');t.objectStore(st).delete(k);await done(t)}
 const getAll=st=>req(db.transaction(st).objectStore(st).getAll());
-async function setImg(k,blob){await put('imgs',blob,k);if(imgs.has(k))URL.revokeObjectURL(imgs.get(k));imgs.set(k,URL.createObjectURL(blob))}
-async function rmImg(k){await del('imgs',k);if(imgs.has(k))URL.revokeObjectURL(imgs.get(k));imgs.delete(k)}
+async function setImg(k,blob,quiet){await put('imgs',blob,k);if(!quiet&&k!=='wall'){imgT[k]=Date.now();delete dels['imgs:'+k];saveSync();syncSoon()}if(imgs.has(k))URL.revokeObjectURL(imgs.get(k));imgs.set(k,URL.createObjectURL(blob))}
+async function rmImg(k,quiet){await del('imgs',k,quiet);if(!quiet){delete imgT[k];saveSync()}if(imgs.has(k))URL.revokeObjectURL(imgs.get(k));imgs.delete(k)}
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const T=id=>tracks.find(t=>t.id===id),AL=id=>albums.find(a=>a.id===id),LS=id=>lists.find(l=>l.id===id);
 
@@ -485,7 +496,7 @@ async function addFiles(list,forArtist,forAlbum){
     }
   }finally{importing=false}
   const parts=[];if(n)parts.push(plural(n,'son ajouté','sons ajoutés'));if(dup)parts.push(plural(dup,'doublon ignoré','doublons ignorés'));if(err>0)parts.push(plural(err,'erreur','erreurs'));if(err<0)parts.push('plus de place sur l\'appareil');
-  progEnd(parts.join(' · ')||'Rien de nouveau');if(n)celebrate();
+  progEnd(parts.join(' · ')||'Rien de nouveau');if(n){celebrate();syncSoon(2000)}
   render();setTimeout(()=>autoArt(),1500);
 }
 /* glisser-déposer sur PC */
@@ -740,7 +751,7 @@ const addLabel=(txt,attrs='')=>`<label class="ob">${ic('plus')}${txt}<input type
 
 const PAGES={
 home(){
-  if(!tracks.length)return `<div class="welcome"><div><h2>Ta musique.<br>Rien qu'à toi.</h2><p>Pas de pub, pas de compte, pas besoin de connexion. Tes sons restent sur ton téléphone.</p><ol><li>Appuie sur <b>Ajouter des sons</b> et choisis tes MP3 ou MP4.</li><li>Nomme-les « Artiste - Titre » pour qu'ils se rangent tout seuls.</li><li>Ajoute des photos et crée des albums dans chaque page artiste.</li></ol>${addLabel('Ajouter des sons')}</div><img alt="" src="${$('.logo img').src}"></div>`;
+  if(!tracks.length)return `<div class="welcome"><div><h2>Ta musique.<br>Rien qu'à toi.</h2><p>Pas de pub. Connecte-toi avec Google pour retrouver ta musique sur ton téléphone et ton PC, ou ajoute tes sons directement.</p>${acct?'':`<button class="gbtn" data-act="glogin">${GLOGO}Se connecter avec Google</button>`}<ol><li>Appuie sur <b>Ajouter des sons</b> et choisis tes MP3 ou MP4.</li><li>Nomme-les « Artiste - Titre » pour qu'ils se rangent tout seuls.</li><li>Ajoute des photos et crée des albums dans chaque page artiste.</li></ol>${addLabel('Ajouter des sons')}</div><img alt="" src="${$('.logo img').src}"></div>`;
   const h=new Date().getHours(),g=h<5?'Bonne nuit':h<12?'Bonjour':h<18?'Bon après-midi':'Bonsoir';
   const ar=artists(),favs=tracks.filter(t=>t.fav);
   const quick=[];
@@ -1093,6 +1104,7 @@ function artMenu(n){
 function settings(){
   const sg=(k,opts)=>`<div class="sg" data-k="${k}">${opts.map(([v,l])=>`<button data-x="${v}" aria-pressed="${String(k==='sleep'?(sleepAt?sleepMin:0):set[k])===String(v)}">${l}</button>`).join('')}</div>`;
   openSheet(`<h3>Réglages</h3>
+  ${acctBox()}
   <div class="f">Transition entre les sons${sg('xf',[[0,'Aucune'],[3,'3 s'],[6,'6 s'],[10,'10 s']])}</div>
   <label class="tog">Mode compatible (si le son ne sort pas)<input type="checkbox" id="simple"${set.simple?' checked':''}></label>
   <p class="a" style="white-space:normal;margin:-10px 0 0">Lecture la plus simple possible : ça marche partout, mais sans fondus, son égal ni visualiseur. L'appli se recharge.</p>
@@ -1107,7 +1119,7 @@ function settings(){
   <div class="f">Boutons de l'écran verrouillé${sg('lock',[['tracks','⏮ ⏭ Changer de son'],['seek','−10 s / +10 s'],['both','Les deux (Android)']])}</div>
   <p class="a" style="white-space:normal;margin:-6px 0 0">Sur iPhone, il n'y a de la place que pour un seul des deux. La barre de progression reste toujours glissable.</p>
   <div class="f">Minuteur sommeil${sg('sleep',[[0,'Non'],[15,'15 min'],[30,'30 min'],[60,'1 h']])}</div>
-  <p class="note" id="stor2" style="margin:0"></p><p class="note" style="margin:0">Version 10 · ROUBA, nouvelle icône R</p>
+  <p class="note" id="stor2" style="margin:0"></p><p class="note" style="margin:0">Version 11 · compte Google : ta musique sur tous tes appareils</p>
   <div class="btns"><button class="btn pri" data-act="close">OK</button></div>`,{nofocus:1});
   storage('#stor2');
 }
@@ -1149,7 +1161,7 @@ document.addEventListener('click',async e=>{
     case 'rmtcov':await rmImg('t:'+d.a);editTrack(d.a);render();updateNow();break;
     case 'unlist':{const l=LS(d.l);l.ids=l.ids.filter(x=>x!==d.a);await put('lists',l);closeSheet();render();toast('Retiré de la playlist');break}
     case 'deltrack':{if(!b.dataset.c){b.dataset.c=1;b.lastChild.textContent='Sûr ? Touche encore pour supprimer';return}
-      const id=d.a,tr=db.transaction(['meta','files'],'readwrite');tr.objectStore('meta').delete(id);tr.objectStore('files').delete(id);await done(tr);await rmImg('t:'+id).catch(()=>{});
+      const id=d.a;tomb('meta:'+id);const tr=db.transaction(['meta','files'],'readwrite');tr.objectStore('meta').delete(id);tr.objectStore('files').delete(id);await done(tr);await rmImg('t:'+id).catch(()=>{});
       tracks=tracks.filter(x=>x.id!==id);const k=queue.indexOf(id);if(k>-1){queue.splice(k,1);if(k<=qi)qi--}
       for(const l of lists)if(l.ids.includes(id)){l.ids=l.ids.filter(x=>x!==id);await put('lists',l)}
       if(cur&&cur.id===id){A().pause();A().removeAttribute('src');cur=null;closePl();updateNow();playState()}
@@ -1172,6 +1184,9 @@ document.addEventListener('click',async e=>{
     case 'setcov':{const t=T(d.a);t.art=d.u;t.artOff=false;await put('meta',t);await rmImg('t:'+t.id).catch(()=>{});closeSheet();render();if(cur)updateNow();toast('Pochette changée');break}
     case 'lyrnow':if(cur){fetchLyrics(cur,true).then(ok=>{if(!ok)toast('Toujours rien trouvé');updateUp()});$('#panel').innerHTML='<h3>Paroles</h3><p class="a">Recherche…</p>'}break;
     case 'addmenu':addMenu();break;
+    case 'glogin':gLogin();break;
+    case 'glogout':gLogout();break;
+    case 'syncnow':syncNow(true);break;
     case 'transfer':transferSheet();break;
     case 'bkshare':closeSheet();exportBackup('share');break;
     case 'bkdl':closeSheet();exportBackup('dl');break;
@@ -1234,9 +1249,140 @@ $('#back').onclick=back;
   for(const t of tracks){t.plays??=0;t.lastPlayed??=0;t.album??=null}
   try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
   try{const st=db.transaction('imgs').objectStore('imgs');const[ks,vs]=await Promise.all([req(st.getAllKeys()),req(st.getAll())]);ks.forEach((k,i)=>{const u=URL.createObjectURL(vs[i]);if(k==='wall')wallUrl=u;else imgs.set(String(k),u)})}catch(e){}
-  show();storage('#stor');setTimeout(()=>autoArt(),2500);
+  show();storage('#stor');setTimeout(()=>autoArt(),2500);acctBoot();
   try{const s=JSON.parse(localStorage.getItem('mm-state')||'null');if(s){shuffle=!!s.shuffle;repeat=s.repeat||'off';ctxName=s.ctxName||ctxName;queue=(s.queue||[]).filter(id=>T(id));qi=s.qi??-1;if(s.id&&T(s.id)){if(qi<0||queue[qi]!==s.id){queue=tracks.map(t=>t.id);qi=queue.indexOf(s.id)}await playTrack(s.id,{at:s.t||0})}modes()}}catch(e){}
 })();
+
+/* ---------- compte Google + synchronisation Google Drive ---------- */
+const GCID='18896311253-bdunuj4daahpv2alj1bnjkpg5d1tod4t.apps.googleusercontent.com';
+const GSCOPE='openid email profile https://www.googleapis.com/auth/drive.appdata';
+const GLOGO='<svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.5 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.2C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 7l7.2 5.6c4.2-3.9 7.1-9.6 7.1-17.1z"/><path fill="#FBBC05" d="M10.6 28.5c-.5-1.4-.8-2.9-.8-4.5s.3-3.1.8-4.5l-7.9-6.2C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.2-5.6c-2.2 1.5-5 2.4-8.7 2.4-6.2 0-11.5-4.1-13.4-9.7l-7.9 6.2C6.6 42.6 14.6 48 24 48z"/></svg>';
+let acct=null,gtok=null,syncing=false,syncT=0,lastSync=0,syncMsg='';
+let dels={},imgT={};
+try{acct=JSON.parse(localStorage.getItem('mm-acct')||'null');gtok=JSON.parse(localStorage.getItem('mm-gtok')||'null');dels=JSON.parse(localStorage.getItem('mm-del')||'{}');imgT=JSON.parse(localStorage.getItem('mm-imgt')||'{}');lastSync=+localStorage.getItem('mm-lastsync')||0}catch(e){}
+function saveSync(){try{localStorage.setItem('mm-del',JSON.stringify(dels));localStorage.setItem('mm-imgt',JSON.stringify(imgT))}catch(e){}}
+function tomb(k){dels[k]=Date.now();saveSync();syncSoon()}
+const tokOk=()=>gtok&&gtok.exp>Date.now()+60000;
+const redirUri=()=>location.origin+location.pathname;
+function gAuth(silent){
+  if(silent){const last=+sessionStorage.getItem('mm-silentts')||0;if(Date.now()-last<5*60000){syncMsg='Touche « Synchroniser » ou reconnecte-toi';return false}sessionStorage.setItem('mm-silentts',Date.now())}
+  const st=uid();sessionStorage.setItem('mm-ost',st);if(silent)sessionStorage.setItem('mm-silent','1');else sessionStorage.removeItem('mm-silent');
+  const q=new URLSearchParams({client_id:GCID,redirect_uri:redirUri(),response_type:'token',scope:GSCOPE,include_granted_scopes:'true',state:st});
+  if(silent){q.set('prompt','none');if(acct&&acct.email)q.set('login_hint',acct.email)}else q.set('prompt','select_account');
+  location.href='https://accounts.google.com/o/oauth2/v2/auth?'+q;
+}
+function gLogin(){if(!navigator.onLine){toast('Il faut internet pour te connecter');return}closeSheet();gAuth(false)}
+function gLogout(){acct=null;gtok=null;localStorage.removeItem('mm-acct');localStorage.removeItem('mm-gtok');closeSheet();render();acctBadge();toast('Déconnecté. Ta musique reste sur cet appareil.')}
+/* retour de Google */
+let oauthBack=null;
+(()=>{if(!location.hash||!/access_token=|error=/.test(location.hash))return;
+  const p=new URLSearchParams(location.hash.slice(1));history.replaceState(null,'',location.pathname+location.search);
+  if(p.get('state')!==sessionStorage.getItem('mm-ost'))return;sessionStorage.removeItem('mm-ost');
+  const silent=sessionStorage.getItem('mm-silent');sessionStorage.removeItem('mm-silent');
+  if(p.get('access_token')){gtok={t:p.get('access_token'),exp:Date.now()+(+p.get('expires_in')||3600)*1000};localStorage.setItem('mm-gtok',JSON.stringify(gtok));oauthBack=silent?'silent':'login'}
+  else{sessionStorage.setItem('mm-silentfail','1');oauthBack=silent?'silentfail':'fail'}
+})();
+async function gfetch(url,o={}){
+  if(!tokOk())throw Object.assign(new Error('auth'),{auth:1});
+  const r=await fetch(url,{...o,headers:{...(o.headers||{}),Authorization:'Bearer '+gtok.t}});
+  if(r.status===401){gtok=null;localStorage.removeItem('mm-gtok');throw Object.assign(new Error('auth'),{auth:1})}
+  if(r.status===403){const j=await r.json().catch(()=>({}));const m=JSON.stringify(j);throw new Error(/storageQuota|quotaExceeded/.test(m)?'Ton Google Drive est plein':'Google a refusé : '+(j.error&&j.error.message||403))}
+  if(!r.ok)throw new Error('Erreur Google '+r.status);return r;
+}
+const DAPI='https://www.googleapis.com/drive/v3/files',UAPI='https://www.googleapis.com/upload/drive/v3/files';
+async function driveList(){const out=[];let pt='';do{const r=await gfetch(`${DAPI}?spaces=appDataFolder&pageSize=1000&fields=nextPageToken,files(id,name,size,modifiedTime)${pt?'&pageToken='+encodeURIComponent(pt):''}`);const j=await r.json();out.push(...(j.files||[]));pt=j.nextPageToken||''}while(pt);return out}
+async function driveUp(name,blob,fileId){
+  const type=blob.type||'application/octet-stream';
+  if(fileId){await gfetch(`${UAPI}/${fileId}?uploadType=media`,{method:'PATCH',headers:{'Content-Type':type},body:blob});return}
+  const r=await gfetch(`${UAPI}?uploadType=resumable`,{method:'POST',headers:{'Content-Type':'application/json; charset=UTF-8','X-Upload-Content-Type':type},body:JSON.stringify({name,parents:['appDataFolder']})});
+  const loc=r.headers.get('Location');
+  if(loc){await gfetch(loc,{method:'PUT',headers:{'Content-Type':type},body:blob});return}
+  const bd='mm'+uid(),body=new Blob([`--${bd}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({name,parents:['appDataFolder']})}\r\n--${bd}\r\nContent-Type: ${type}\r\n\r\n`,blob,`\r\n--${bd}--`]);
+  await gfetch(`${UAPI}?uploadType=multipart`,{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+bd},body});
+}
+const driveGet=async id=>(await gfetch(`${DAPI}/${id}?alt=media`)).blob();
+const driveDel=id=>gfetch(`${DAPI}/${id}`,{method:'DELETE'}).catch(()=>{});
+async function fetchMe(){const r=await gfetch('https://www.googleapis.com/oauth2/v3/userinfo');const j=await r.json();acct={name:j.name||j.email,email:j.email,pic:j.picture||''};localStorage.setItem('mm-acct',JSON.stringify(acct))}
+function syncSoon(ms=15000){if(!acct)return;clearTimeout(syncT);syncT=setTimeout(()=>syncNow(false),ms)}
+function mergeCol(loc,rem,kind){
+  const out=new Map(loc.map(x=>[x.id,x])),changed=[];
+  for(const r of rem||[]){const l=out.get(r.id);if(!l){out.set(r.id,r);changed.push(r)}else if((r.upd||0)>(l.upd||0)){out.set(r.id,r);changed.push(r)}}
+  const gone=[];for(const [id,x] of out){const d=dels[kind+':'+id];if(d&&d>=(x.upd||0)){out.delete(id);gone.push(id)}}
+  return{list:[...out.values()],changed:changed.filter(x=>out.has(x.id)),gone};
+}
+async function syncNow(manual){
+  if(!acct||syncing)return;
+  if(!navigator.onLine){if(manual)toast('Pas d\'internet : la synchro se fera plus tard');return}
+  if(!tokOk()){if(manual)gAuth(true);return}
+  syncing=true;acctBadge();let up=0,down=0,shown=false;
+  const step=(t,k,n)=>{if(manual||n>2||shown){shown=true;prog(t,k,n)}};
+  try{
+    if(manual)prog('Synchronisation…',0,0),shown=true;
+    if(!acct.email)await fetchMe();
+    await ensureSigs();
+    const files=await driveList(),byName=new Map(files.map(f=>[f.name,f]));
+    let remote={tracks:[],albums:[],lists:[],dels:{},artMap:{}};
+    if(byName.has('library.json'))try{remote={...remote,...JSON.parse(await (await driveGet(byName.get('library.json').id)).text())}}catch(e){}
+    for(const [k,t] of Object.entries(remote.dels||{}))if(!dels[k]||dels[k]<t)dels[k]=t;
+    /* sons identiques ajoutés sur deux appareils : on garde un seul */
+    const sigs=new Map(tracks.filter(t=>t.sig).map(t=>[t.sig,t.id]));
+    for(const r of remote.tracks)if(r.sig&&sigs.has(r.sig)&&sigs.get(r.sig)!==r.id&&!tracks.some(t=>t.id===r.id)){const keep=sigs.get(r.sig);const lt=T(keep);if(lt&&(r.added||0)<(lt.added||0)){dels['meta:'+keep]=Date.now()}else dels['meta:'+r.id]=Date.now()}
+    saveSync();
+    const mt=mergeCol(tracks,remote.tracks,'meta'),ma=mergeCol(albums,remote.albums,'albums'),ml=mergeCol(lists,remote.lists,'lists');
+    /* suppressions venues de l'autre appareil */
+    for(const id of mt.gone){const tr=db.transaction(['meta','files'],'readwrite');tr.objectStore('meta').delete(id);tr.objectStore('files').delete(id);await done(tr);await rmImg('t:'+id,true).catch(()=>{});if(cur&&cur.id===id){A().pause();cur=null;closePl();updateNow();playState()}}
+    for(const id of ma.gone)await del('albums',id,true);for(const id of ml.gone)await del('lists',id,true);
+    tracks=tracks.filter(t=>!mt.gone.includes(t.id));albums=ma.list;lists=ml.list;
+    for(const a of ma.changed)await put('albums',a,undefined,true);for(const l of ml.changed)await put('lists',l,undefined,true);
+    const have=new Set(tracks.map(t=>t.id));
+    for(const t of mt.changed)if(have.has(t.id)){await put('meta',t,undefined,true);const i=tracks.findIndex(x=>x.id===t.id);tracks[i]=t;if(cur&&cur.id===t.id)cur=t}
+    Object.assign(artMap,Object.fromEntries(Object.entries(remote.artMap||{}).filter(([k])=>!artMap[k])));localStorage.setItem('mm-artmap',JSON.stringify(artMap));
+    /* envoyer les sons qui ne sont pas encore dans Drive */
+    const toUp=tracks.filter(t=>!byName.has('f_'+t.id)),toDown=mt.list.filter(t=>!have.has(t.id)&&byName.has('f_'+t.id));
+    const tot=toUp.length+toDown.length;let k=0;
+    for(const t of toUp){step('Envoi vers ton Google Drive…',k++,tot);const b=await getBlob(t.id);if(b){await driveUp('f_'+t.id,b);up++}}
+    /* recevoir les sons des autres appareils */
+    for(const t of toDown){step('Réception de ta musique…',k++,tot);try{const b=await driveGet(byName.get('f_'+t.id).id);const blob=new Blob([b],{type:await sniff(b)});const tr=db.transaction(['meta','files'],'readwrite');tr.objectStore('files').put(blob,t.id);tr.objectStore('meta').put(t);await done(tr);tracks.push(t);down++;if(down%5===0)render()}catch(e){if(e.auth)throw e}}
+    /* photos et pochettes */
+    const ist=db.transaction('imgs').objectStore('imgs'),ikeys=(await req(ist.getAllKeys())).map(String).filter(x=>x!=='wall');
+    const iset=new Set(ikeys);
+    for(const ik of ikeys){const f=byName.get('i_'+encodeURIComponent(ik)),lt=imgT[ik]||0;if(!f||lt>Date.parse(f.modifiedTime)){const b=await req(db.transaction('imgs').objectStore('imgs').get(ik));if(b){await driveUp('i_'+encodeURIComponent(ik),b,f&&f.id);imgT[ik]=Date.now()+5000}}}
+    for(const f of files){if(!f.name.startsWith('i_'))continue;const ik=decodeURIComponent(f.name.slice(2)),fm=Date.parse(f.modifiedTime),dk=dels['imgs:'+ik];
+      if(dk&&dk>=fm&&!((imgT[ik]||0)>dk)){if(iset.has(ik))await rmImg(ik,true).catch(()=>{});await driveDel(f.id);continue}
+      if(!iset.has(ik)||fm>(imgT[ik]||0)+10000){try{const b=await driveGet(f.id);await setImg(ik,b,true);imgT[ik]=fm}catch(e){if(e.auth)throw e}}}
+    /* nettoyer les sons supprimés */
+    for(const f of files)if(f.name.startsWith('f_')&&dels['meta:'+f.name.slice(2)])await driveDel(f.id);
+    /* enregistrer la bibliothèque */
+    const lib={v:1,date:Date.now(),tracks:mt.list,albums,lists,artMap,dels};
+    await driveUp('library.json',new Blob([JSON.stringify(lib)],{type:'application/json'}),byName.get('library.json')&&byName.get('library.json').id);
+    saveSync();lastSync=Date.now();localStorage.setItem('mm-lastsync',lastSync);
+    syncMsg='';const m=[];if(up)m.push(plural(up,'son envoyé','sons envoyés'));if(down)m.push(plural(down,'son reçu','sons reçus'));
+    if(shown)progEnd(m.length?'Synchronisé · '+m.join(' · '):'Tout est à jour ✓');
+    if(down)celebrate();
+  }catch(e){
+    if(e.auth){syncMsg='Reconnecte-toi pour synchroniser';if(shown)progEnd(syncMsg);if(manual)gAuth(true)}
+    else{syncMsg=e.message||'Erreur de synchro';if(shown)progEnd('Synchro impossible');if(manual)toast(syncMsg)}
+  }finally{syncing=false;acctBadge();render();if(cur)updateNow();if($('#acctbox'))$('#acctbox').outerHTML=acctBox()}
+}
+function ago(t){if(!t)return'jamais';const m=Math.round((Date.now()-t)/60000);return m<1?'à l\'instant':m<60?`il y a ${m} min`:m<1440?`il y a ${Math.round(m/60)} h`:new Date(t).toLocaleDateString('fr-FR')}
+function acctBox(){
+  if(!acct)return`<div class="acct" id="acctbox" style="display:block"><b>Ton compte</b><small style="white-space:normal">Connecte-toi avec Google : ta musique, tes photos et tes playlists sont gardées dans ton Google Drive et tu les retrouves sur tous tes appareils.</small><button class="gbtn" data-act="glogin">${GLOGO}Se connecter avec Google</button></div>`;
+  return`<div id="acctbox"><div class="acct">${acct.pic?`<img src="${esc(acct.pic)}" alt="" referrerpolicy="no-referrer">`:`<span class="av">${esc((acct.name||'?')[0].toUpperCase())}</span>`}<div style="min-width:0"><b>${esc(acct.name||'')}</b><small>${esc(acct.email||'')}</small><small class="ss">${syncing?'Synchronisation en cours…':syncMsg?esc(syncMsg):'Synchronisé '+ago(lastSync)}</small></div></div>
+  <div class="acts2"><button class="ob" data-act="syncnow">${ic('disc')}Synchroniser</button><button class="ob" data-act="glogout">Se déconnecter</button></div></div>`;
+}
+function acctBadge(){const b=$('[data-act=settings]');if(!b)return;b.classList.toggle('spin',syncing);b.style.position='relative';
+  const has=b.querySelector('.uav');if(acct&&acct.pic){if(!has){b.dataset.ic=b.innerHTML;b.innerHTML=`<img class="uav" alt="" referrerpolicy="no-referrer" src="${esc(acct.pic)}">`;b.style.padding='0';b.style.overflow='visible'}}else if(has&&b.dataset.ic){b.innerHTML=b.dataset.ic;b.style.padding=''}}
+async function acctBoot(){
+  if(oauthBack==='login'||(oauthBack==='silent'&&!acct)){try{await fetchMe();toast(`Connecté : ${acct.email}`);acctBadge();render();syncNow(true)}catch(e){toast('Connexion impossible')}return}
+  if(oauthBack==='fail'){toast('Connexion annulée');return}
+  if(!acct)return;acctBadge();
+  if(tokOk()){setTimeout(()=>syncNow(oauthBack==='silent'),1500);return}
+  /* jeton expiré : on demande un nouveau à Google sans rien afficher (une fois par ouverture) */
+  if(navigator.onLine&&!sessionStorage.getItem('mm-silentfail')&&!(cur&&!A().paused))gAuth(true);
+  else syncMsg='Touche « Synchroniser » pour mettre à jour';
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&acct&&tokOk()&&Date.now()-lastSync>5*60000)syncNow(false)});
+addEventListener('online',()=>{if(acct&&tokOk())syncSoon(3000)});
 /* ---------- animations ---------- */
 function burst(x,y,n=22,heart=false){
   const b=document.createElement('div');b.className='burst';b.style.left=x+'px';b.style.top=y+'px';
