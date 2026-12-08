@@ -580,6 +580,10 @@ input,textarea,select{font-size:16px}
 #vzg{position:absolute;inset:0;width:100%;height:100%}
 .vz:not(.gl) #vzg{display:none}
 .vzi b{font-size:26px;letter-spacing:.5px}.vzm button{backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.top{transition:background .3s,box-shadow .3s}
+.top.deep:not(.solid){background:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.top.deep.solid{background:linear-gradient(#050a18,#050a18f2)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:0 8px 24px #0008}
+.top.deep .bk{background:#050a1899;border:1px solid #ffffff22}
 </style></head><body><div id="splash" aria-hidden="true"><i class="au a1"></i><i class="au a2"></i><i class="au a3"></i><div class="stars"></div><div class="scan"></div><div class="lbar"><u></u></div><svg viewBox="0 0 256 256"><defs><linearGradient id="spg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b8fbff"/><stop offset=".4" stop-color="#2fe6ff"/><stop offset="1" stop-color="#2f6bff"/></linearGradient></defs><circle class="ring" cx="128" cy="128" r="90"/><circle class="orbit o1" cx="128" cy="128" r="104"/><circle class="orbit o2" cx="128" cy="128" r="120"/><g transform="translate(128 131) skewX(-10) translate(-128 -131)"><path class="ms" d="M90 190V72h41a33 33 0 0 1 0 66h-41M131 138l45 52"/></g></svg><p><span style="--d:0">R</span><span style="--d:1">O</span><span style="--d:2">U</span><span style="--d:3">B</span><span style="--d:4">A</span></p></div>
 <div id="bg"><div class="bt"><div class="m m1"></div><div class="m m2"></div><div class="m m3"></div></div><div id="bgi"></div></div>
 
@@ -962,6 +966,7 @@ function decorate(){
   themeEls();
 }
 let lastY=0,parRaf=0;
+addEventListener('scroll',()=>{$('#top').classList.toggle('solid',scrollY>Math.max(140,innerHeight*.32))},{passive:true});
 addEventListener('scroll',()=>{if(parRaf)return;parRaf=requestAnimationFrame(()=>{parRaf=0;const y=scrollY,ph=$('.hero .ph'),inn=$('.hero .in');if(ph){ph.style.transform=`translateY(${y*.4}px) scale(${1+Math.min(y,600)*.0007})`}if(inn)inn.style.opacity=Math.max(0,1-y/380)})},{passive:true});
 
 /* ---------- navigation ---------- */
@@ -974,7 +979,7 @@ function show(){const pg=$('#page');pg.classList.remove('enter');render();void p
 function render(){
   ctxs={};const p=nav[nav.length-1];
   $('#page').innerHTML=(PAGES[p.v]||PAGES.home)(p.a);
-  $('#top').classList.toggle('deep',nav.length>1);
+  $('#top').classList.toggle('deep',nav.length>1);$('#top').classList.toggle('solid',scrollY>Math.max(140,innerHeight*.32));
   const root=nav[0].v;$$('.tabs button').forEach(b=>b.dataset.tab===root?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
   if(p.v==='search'){const i=$('#sq');i.value=sq;searchRes()}
   markRows();decorate();
@@ -1417,7 +1422,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 23</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 24</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
