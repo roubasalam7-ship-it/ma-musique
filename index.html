@@ -343,7 +343,7 @@ body.drop::after{content:"Lâche tes sons ici";position:fixed;inset:12px;z-index
 .acct b{display:block;font-size:16px}.acct small{display:block;color:var(--mute);font-size:12.5px;overflow:hidden;text-overflow:ellipsis}
 .acct .ss{color:var(--acc)}
 .acts2{display:flex;gap:8px;margin:0 0 4px}.acts2 .ob{flex:1;justify-content:center}.acts2 .ob.pri{background:#fff!important;color:#1f1f1f!important;border:0!important}.acts2 .ob.pri svg{width:18px;height:18px}
-.rb .uav{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
+.rb .uav{width:44px;height:44px;border-radius:50%;object-fit:cover;display:block;box-shadow:0 0 0 2px #2ee6ff88,0 0 14px #19d6ff55}
 .rb.spin::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:2px solid transparent;border-top-color:var(--acc);animation:sp 1s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
 
@@ -424,6 +424,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;op
 .feat .fplay .i{width:24px;height:24px}
 .feat:active .fplay{transform:scale(.9)}
 .eqx{position:absolute;right:16px;top:16px;display:flex;gap:3px;align-items:flex-end;height:18px}
+.feat:not(.live) .eqx b{animation-play-state:paused}
 .eqx b{width:3px;border-radius:2px;background:#2ee6ff;box-shadow:0 0 6px #2ee6ff;animation:eqx 1s ease-in-out infinite alternate}
 .eqx b:nth-child(2){animation-delay:-.3s}.eqx b:nth-child(3){animation-delay:-.6s}.eqx b:nth-child(4){animation-delay:-.15s}.eqx b:nth-child(5){animation-delay:-.45s}
 @keyframes eqx{from{height:3px}to{height:18px}}
@@ -948,7 +949,7 @@ home(){
   <button class="feat" data-play="${feat.id}" data-ctx="${fk}"><div class="fbg"${tCover(feat)?` style="background-image:url(${tCover(feat)})"`:''}></div><div class="fgrid"></div>
     <div class="fcv">${tCv(feat)}</div>
     <div class="fin"><span class="fk"><i class="live"></i>${cur?'EN LECTURE':recent.length?'REPRENDRE':'POUR TOI'}</span><b>${esc(feat.title)}</b><small>${esc(feat.artist)}</small>
-    <span class="fplay">${ic(cur&&!A().paused?'pause':'play')}</span></div>
+    <span class="fplay" data-fid="${feat.id}">${ic(cur&&cur.id===feat.id&&!A().paused?'pause':'play')}</span></div>
     <span class="eqx"><b></b><b></b><b></b><b></b><b></b></span></button>
   <div class="stats"><div><b>${tracks.length}</b><small>${tracks.length>1?'sons':'son'}</small></div><div><b>${ar.length}</b><small>${ar.length>1?'artistes':'artiste'}</small></div><div><b>${mins>=60?Math.round(mins/60)+' h':mins+' min'}</b><small>d'écoute</small></div><div><b>${plays}</b><small>écoutes</small></div></div>
   <button class="wrb" data-act="wrapped"><span class="wrbi">${ic('play')}</span><span><b>Ton récap ROUBA</b><small>Tes artistes, tes sons, ton temps d'écoute</small></span><span class="chev">›</span></button>
@@ -1113,6 +1114,7 @@ function playState(){
   const p=!A().paused;
   $('#pp').innerHTML=ic(p?'pause':'play','c');$('#mpp').innerHTML=ic(p?'pause':'play','c');
   $('#pp').setAttribute('aria-label',p?'Pause':'Lecture');$('#mpp').setAttribute('aria-label',p?'Pause':'Lecture');
+  const fp=$('.feat .fplay');if(fp){const on=p&&cur&&fp.dataset.fid===cur.id;fp.innerHTML=ic(on?'pause':'play');const fk=$('.feat .fk');if(fk&&cur&&fp.dataset.fid===cur.id)fk.lastChild.textContent=p?'EN LECTURE':'EN PAUSE';$('.feat').classList.toggle('live',!!on)}
   $('#pl').classList.toggle('paused',!p);setMS();document.body.classList.toggle('playing',p);if(p)beatLoop();if(p)drawViz();
 }
 function modes(){
@@ -1324,7 +1326,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 15</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 16</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
@@ -1339,7 +1341,7 @@ document.addEventListener('click',async e=>{
   if(d.tab){closePl();tab(d.tab);return}
   if(d.go){if(d.go==='lib-artists'){libSeg='artists';tab('lib');return}if(d.go==='lib-albums'){libSeg='albums';tab('lib');return}closeSheet();go(d.go,d.a);return}
   if(d.seg){libSeg=d.seg;render();return}
-  if(d.play){startCtx(d.ctx,d.play);return}
+  if(d.play){if(b.classList.contains('feat')&&cur&&cur.id===d.play){toggle();return}startCtx(d.ctx,d.play);return}
   if(d.pall){startCtx(d.pall,null,false);return}
   if(d.pshuf){startCtx(d.pshuf,null,true);modes();return}
   if(d.fav){favT(d.fav);return}
@@ -1580,7 +1582,7 @@ function acctBox(){
   <div class="acts2">${noDrive()||syncMsg===SCOPEMSG?`<button class="ob pri" data-act="glogin">${GLOGO}Autoriser Google Drive</button>`:`<button class="ob" data-act="syncnow">${ic('disc')}Synchroniser</button>`}<button class="ob" data-act="glogout">Se déconnecter</button></div></div>`;
 }
 function acctBadge(){const b=$('[data-act=settings]');if(!b)return;b.classList.toggle('spin',syncing);b.style.position='relative';
-  const has=b.querySelector('.uav');if(acct&&acct.pic){if(!has){b.dataset.ic=b.innerHTML;b.innerHTML=`<img class="uav" alt="" referrerpolicy="no-referrer" src="${esc(acct.pic)}">`;b.style.padding='0';b.style.overflow='visible'}}else if(has&&b.dataset.ic){b.innerHTML=b.dataset.ic;b.style.padding=''}}
+  const has=b.querySelector('.uav');if(acct&&acct.pic){if(!has){b.dataset.ic=b.innerHTML;b.innerHTML=`<img class="uav" alt="" referrerpolicy="no-referrer" src="${esc(acct.pic)}">`;b.style.padding='0';b.style.overflow='visible';b.style.width='44px';b.style.height='44px';b.style.flex='none'}}else if(has&&b.dataset.ic){b.innerHTML=b.dataset.ic;b.style.padding=''}}
 async function acctBoot(){
   if(oauthBack==='login'||(oauthBack==='silent'&&!acct)){syncMsg='';try{await fetchMe();toast(`Connecté : ${acct.email}`);acctBadge();render();syncNow(true)}catch(e){toast('Connexion impossible')}return}
   if(oauthBack==='fail'){toast('Connexion annulée');return}
