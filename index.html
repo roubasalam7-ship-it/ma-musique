@@ -342,7 +342,7 @@ body.drop::after{content:"Lâche tes sons ici";position:fixed;inset:12px;z-index
 .acct img,.acct .av{width:48px;height:48px;border-radius:50%;flex:none;object-fit:cover;background:linear-gradient(135deg,var(--acc),var(--acc2));display:grid;place-items:center;color:var(--accink);font-weight:900;font-size:20px;box-shadow:0 0 0 2px #2ee6ff66}
 .acct b{display:block;font-size:16px}.acct small{display:block;color:var(--mute);font-size:12.5px;overflow:hidden;text-overflow:ellipsis}
 .acct .ss{color:var(--acc)}
-.acts2{display:flex;gap:8px;margin:0 0 4px}.acts2 .ob{flex:1;justify-content:center}
+.acts2{display:flex;gap:8px;margin:0 0 4px}.acts2 .ob{flex:1;justify-content:center}.acts2 .ob.pri{background:#fff!important;color:#1f1f1f!important;border:0!important}.acts2 .ob.pri svg{width:18px;height:18px}
 .rb .uav{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
 .rb.spin::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:2px solid transparent;border-top-color:var(--acc);animation:sp 1s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
@@ -1279,7 +1279,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 13</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 14</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
@@ -1422,12 +1422,14 @@ try{acct=JSON.parse(localStorage.getItem('mm-acct')||'null');gtok=JSON.parse(loc
 function saveSync(){try{localStorage.setItem('mm-del',JSON.stringify(dels));localStorage.setItem('mm-imgt',JSON.stringify(imgT))}catch(e){}}
 function tomb(k){dels[k]=Date.now();saveSync();syncSoon()}
 const tokOk=()=>gtok&&gtok.exp>Date.now()+60000;
+const noDrive=()=>gtok&&gtok.sc!==undefined&&gtok.sc!==''&&!/drive\.appdata/.test(gtok.sc);
+const SCOPEMSG='Il manque l\'accès à Google Drive : touche « Autoriser Google Drive » et coche bien la case Google Drive';
 const redirUri=()=>location.origin+location.pathname;
 function gAuth(silent){
   if(silent){const last=+sessionStorage.getItem('mm-silentts')||0;if(Date.now()-last<5*60000){syncMsg='Touche « Synchroniser » ou reconnecte-toi';return false}sessionStorage.setItem('mm-silentts',Date.now())}
   const st=uid();sessionStorage.setItem('mm-ost',st);if(silent)sessionStorage.setItem('mm-silent','1');else sessionStorage.removeItem('mm-silent');
   const q=new URLSearchParams({client_id:GCID,redirect_uri:redirUri(),response_type:'token',scope:GSCOPE,include_granted_scopes:'true',state:st});
-  if(silent){q.set('prompt','none');if(acct&&acct.email)q.set('login_hint',acct.email)}else q.set('prompt','select_account');
+  if(silent){q.set('prompt','none');if(acct&&acct.email)q.set('login_hint',acct.email)}else q.set('prompt','consent select_account');
   location.href='https://accounts.google.com/o/oauth2/v2/auth?'+q;
 }
 function gLogin(){if(!navigator.onLine){toast('Il faut internet pour te connecter');return}closeSheet();gAuth(false)}
@@ -1438,14 +1440,14 @@ let oauthBack=null;
   const p=new URLSearchParams(location.hash.slice(1));history.replaceState(null,'',location.pathname+location.search);
   if(p.get('state')!==sessionStorage.getItem('mm-ost'))return;sessionStorage.removeItem('mm-ost');
   const silent=sessionStorage.getItem('mm-silent');sessionStorage.removeItem('mm-silent');
-  if(p.get('access_token')){gtok={t:p.get('access_token'),exp:Date.now()+(+p.get('expires_in')||3600)*1000};localStorage.setItem('mm-gtok',JSON.stringify(gtok));oauthBack=silent?'silent':'login'}
+  if(p.get('access_token')){gtok={t:p.get('access_token'),exp:Date.now()+(+p.get('expires_in')||3600)*1000,sc:p.get('scope')||''};localStorage.setItem('mm-gtok',JSON.stringify(gtok));oauthBack=silent?'silent':'login'}
   else{sessionStorage.setItem('mm-silentfail','1');oauthBack=silent?'silentfail':'fail'}
 })();
 async function gfetch(url,o={}){
   if(!tokOk())throw Object.assign(new Error('auth'),{auth:1});
   const r=await fetch(url,{...o,headers:{...(o.headers||{}),Authorization:'Bearer '+gtok.t}});
   if(r.status===401){gtok=null;localStorage.removeItem('mm-gtok');throw Object.assign(new Error('auth'),{auth:1})}
-  if(r.status===403){const j=await r.json().catch(()=>({}));const m=JSON.stringify(j);throw new Error(/storageQuota|quotaExceeded/.test(m)?'Ton Google Drive est plein':'Google a refusé : '+(j.error&&j.error.message||403))}
+  if(r.status===403){const j=await r.json().catch(()=>({}));const m=JSON.stringify(j);if(/insufficient|SCOPE/i.test(m)){if(gtok)gtok.sc='-';throw Object.assign(new Error(SCOPEMSG),{scope:1})}throw new Error(/storageQuota|quotaExceeded/.test(m)?'Ton Google Drive est plein':'Google a refusé : '+(j.error&&j.error.message||403))}
   if(!r.ok)throw new Error('Erreur Google '+r.status);return r;
 }
 const DAPI='https://www.googleapis.com/drive/v3/files',UAPI='https://www.googleapis.com/upload/drive/v3/files';
@@ -1473,6 +1475,7 @@ async function syncNow(manual){
   if(!acct||syncing)return;
   if(!navigator.onLine){if(manual)toast('Pas d\'internet : la synchro se fera plus tard');return}
   if(!tokOk()){if(manual)gAuth(true);return}
+  if(noDrive()){syncMsg=SCOPEMSG;if(manual)toast('Autorise Google Drive pour synchroniser');if($('#acctbox'))$('#acctbox').outerHTML=acctBox();return}
   syncing=true;acctBadge();let up=0,down=0,shown=false;
   const step=(t,k,n)=>{if(manual||n>2||shown){shown=true;prog(t,k,n)}};
   try{
@@ -1519,7 +1522,8 @@ async function syncNow(manual){
     if(shown)progEnd(m.length?'Synchronisé · '+m.join(' · '):'Tout est à jour ✓');
     if(down)celebrate();
   }catch(e){
-    if(e.auth){syncMsg='Reconnecte-toi pour synchroniser';if(shown)progEnd(syncMsg);if(manual)gAuth(true)}
+    if(e.scope){syncMsg=SCOPEMSG;if(shown)progEnd('Accès Google Drive manquant')}
+    else if(e.auth){syncMsg='Reconnecte-toi pour synchroniser';if(shown)progEnd(syncMsg);if(manual)gAuth(true)}
     else{syncMsg=(e instanceof TypeError||/fetch|network/i.test(e.message||''))?'Pas de connexion à Google, réessaie plus tard':(e.message||'Erreur de synchro');if(shown)progEnd('Synchro impossible');if(manual)toast(syncMsg)}
   }finally{syncing=false;acctBadge();render();if(cur)updateNow();if($('#acctbox'))$('#acctbox').outerHTML=acctBox()}
 }
@@ -1527,12 +1531,12 @@ function ago(t){if(!t)return'jamais';const m=Math.round((Date.now()-t)/60000);re
 function acctBox(){
   if(!acct)return`<div class="acct" id="acctbox" style="display:block"><b>Ton compte</b><small style="white-space:normal">Connecte-toi avec Google : ta musique, tes photos et tes playlists sont gardées dans ton Google Drive et tu les retrouves sur tous tes appareils.</small><button class="gbtn" data-act="glogin">${GLOGO}Se connecter avec Google</button></div>`;
   return`<div id="acctbox"><div class="acct">${acct.pic?`<img src="${esc(acct.pic)}" alt="" referrerpolicy="no-referrer">`:`<span class="av">${esc((acct.name||'?')[0].toUpperCase())}</span>`}<div style="min-width:0"><b>${esc(acct.name||'')}</b><small>${esc(acct.email||'')}</small><small class="ss">${syncing?'Synchronisation en cours…':syncMsg?esc(syncMsg):'Synchronisé '+ago(lastSync)}</small></div></div>
-  <div class="acts2"><button class="ob" data-act="syncnow">${ic('disc')}Synchroniser</button><button class="ob" data-act="glogout">Se déconnecter</button></div></div>`;
+  <div class="acts2">${noDrive()||syncMsg===SCOPEMSG?`<button class="ob pri" data-act="glogin">${GLOGO}Autoriser Google Drive</button>`:`<button class="ob" data-act="syncnow">${ic('disc')}Synchroniser</button>`}<button class="ob" data-act="glogout">Se déconnecter</button></div></div>`;
 }
 function acctBadge(){const b=$('[data-act=settings]');if(!b)return;b.classList.toggle('spin',syncing);b.style.position='relative';
   const has=b.querySelector('.uav');if(acct&&acct.pic){if(!has){b.dataset.ic=b.innerHTML;b.innerHTML=`<img class="uav" alt="" referrerpolicy="no-referrer" src="${esc(acct.pic)}">`;b.style.padding='0';b.style.overflow='visible'}}else if(has&&b.dataset.ic){b.innerHTML=b.dataset.ic;b.style.padding=''}}
 async function acctBoot(){
-  if(oauthBack==='login'||(oauthBack==='silent'&&!acct)){try{await fetchMe();toast(`Connecté : ${acct.email}`);acctBadge();render();syncNow(true)}catch(e){toast('Connexion impossible')}return}
+  if(oauthBack==='login'||(oauthBack==='silent'&&!acct)){syncMsg='';try{await fetchMe();toast(`Connecté : ${acct.email}`);acctBadge();render();syncNow(true)}catch(e){toast('Connexion impossible')}return}
   if(oauthBack==='fail'){toast('Connexion annulée');return}
   if(!acct)return;acctBadge();
   if(tokOk()){setTimeout(()=>syncNow(oauthBack==='silent'),1500);return}
