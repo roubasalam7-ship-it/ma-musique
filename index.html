@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#050a18">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -476,6 +476,50 @@ h2.sec{font-size:22px;letter-spacing:-.01em}
 .feats span{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:999px;background:#ffffff0b;border:1px solid #7fe9ff22;font-size:13px;font-weight:700;color:#cfe9ff}
 .feats .i{width:16px;height:16px;color:#2ee6ff}
 .w2 .tip{color:var(--mute);font-size:12.5px;max-width:34ch;margin:6px 0 0}
+
+html,body{touch-action:manipulation;-webkit-text-size-adjust:100%}
+input,textarea,select{font-size:16px}
+/* bannière récap */
+.wrb{display:flex;align-items:center;gap:14px;width:100%;margin:0 0 12px;padding:14px 16px;border-radius:20px;text-align:left;color:var(--ink);background:linear-gradient(110deg,#5b2bff55,#1a5bff55 45%,#14d2ff44);border:1px solid #9fdcff33;position:relative;overflow:hidden;box-shadow:0 10px 30px #1a5bff33}
+.wrb::before{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,#ffffff26 45%,transparent 60%);background-size:250% 100%;animation:sheen 4s ease-in-out infinite}
+.wrbi{width:44px;height:44px;flex:none;border-radius:14px;display:grid;place-items:center;background:linear-gradient(135deg,#fff,#b8fbff);color:#1a3a8f}
+.wrb b{display:block;font:400 22px/1 var(--D);text-transform:uppercase;letter-spacing:.02em}.wrb small{color:#cfe0ff;font-size:13px;font-weight:600}
+.wrb>span:nth-child(2){flex:1;min-width:0;display:grid;gap:4px}
+/* écran récap */
+#wr{position:fixed;inset:0;z-index:260;background:#030716;overflow:hidden;opacity:0;transform:scale(1.04);transition:opacity .4s,transform .4s;color:#fff;user-select:none;-webkit-user-select:none}
+#wr.on{opacity:1;transform:none}
+#wr .wa{position:absolute;width:80vmax;height:80vmax;border-radius:50%;filter:blur(70px);opacity:.5;transition:background 1s;animation:aur 7s ease-in-out infinite alternate}
+#wr .a1{background:#1a5bff;left:-35vmax;top:-30vmax}#wr .a2{background:#14d2ff;right:-40vmax;bottom:-35vmax;opacity:.35;animation-delay:-3s}#wr .a3{background:#5b2bff;left:0;bottom:-55vmax;opacity:.35;animation-delay:-5s}
+#wr[data-s="1"] .a1,#wr[data-s="5"] .a1{background:#ff2e88}#wr[data-s="2"] .a2{background:#ffb020}#wr[data-s="3"] .a3{background:#00e0a4}#wr[data-s="4"] .a1{background:#8a2bff}
+#wr::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(90deg,#7fe9ff0c 0 1px,transparent 1px 40px),repeating-linear-gradient(0deg,#7fe9ff0c 0 1px,transparent 1px 40px)}
+.wbars{position:absolute;z-index:3;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));display:flex;gap:4px}
+.wbars i{flex:1;height:3px;border-radius:3px;background:#ffffff33;overflow:hidden}.wbars u{display:block;height:100%;width:0;background:#fff}
+.wx{position:absolute;z-index:4;right:12px;top:calc(22px + env(safe-area-inset-top));width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:#ffffff1f;color:#fff}
+.wst{position:absolute;inset:0;z-index:2;display:grid;place-items:center;padding:80px 26px 60px}
+.ws{width:min(100%,460px);display:grid;gap:14px;text-align:center;justify-items:center}
+.ws>*{opacity:0;transform:translateY(24px);filter:blur(8px)}
+.ws.in>*{animation:wi .7s cubic-bezier(.2,.8,.2,1) forwards}
+.ws.in>*:nth-child(2){animation-delay:.12s}.ws.in>*:nth-child(3){animation-delay:.24s}.ws.in>*:nth-child(4){animation-delay:.36s}.ws.in>*:nth-child(5){animation-delay:.48s}
+@keyframes wi{to{opacity:1;transform:none;filter:none}}
+.ws small{font-size:13px;font-weight:900;letter-spacing:.25em;text-transform:uppercase;color:#7fe9ff}
+.ws h2{margin:0;font:400 clamp(52px,15vw,96px)/.92 var(--D);text-transform:uppercase;word-break:break-word}
+.ws h2 em{font-style:normal;background:linear-gradient(90deg,#7ff0ff,#4d8bff,#ff6ad5);-webkit-background-clip:text;background-clip:text;color:transparent}
+.ws h2.big{font-size:clamp(90px,30vw,170px);background:linear-gradient(180deg,#fff,#7ff0ff);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 30px #19d6ff66)}
+.ws h3{margin:-8px 0 0;font:400 30px/1 var(--D);text-transform:uppercase}
+.ws p{margin:0;color:#c9d6f5;font-weight:600}
+.wlogo img{width:130px;border-radius:30%;box-shadow:0 0 60px #19d6ff88;animation:float 4s ease-in-out infinite}
+.wph{width:min(62vw,260px);aspect-ratio:1;border-radius:50%;background:center/cover;box-shadow:0 0 0 4px #ffffff22,0 0 80px #ffb02066;display:block;overflow:hidden}
+.wph .cv{width:100%!important;height:100%!important;border-radius:50%}
+.wl{list-style:none;margin:0;padding:0;width:100%;display:grid;gap:10px;text-align:left}
+.wl li{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:16px;background:#ffffff10;border:1px solid #ffffff14;opacity:0;animation:wi .6s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:calc(.3s + var(--i) * .12s);transform:translateX(-20px)}
+.wl li>b{font:400 30px/1 var(--D);width:30px;color:#2ee6ff}
+.wl li>span:last-child{min-width:0;display:grid}.wl strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wl em{font-style:normal;color:#93a3c4;font-size:13px}
+.wl .cv{width:48px!important;height:48px!important;border-radius:10px;flex:none}
+.wg{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%}
+.wg>div{padding:20px 10px;border-radius:20px;background:#ffffff10;border:1px solid #ffffff18}
+.wg b{display:block;font:400 54px/1 var(--D);background:linear-gradient(180deg,#fff,#7ff0ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.wg span{color:#93a3c4;font-weight:700;font-size:13px}
+.ws .gbtn{width:auto;padding:14px 26px}
 </style></head><body><div id="splash" aria-hidden="true"><i class="au a1"></i><i class="au a2"></i><i class="au a3"></i><div class="stars"></div><div class="scan"></div><div class="lbar"><u></u></div><svg viewBox="0 0 256 256"><defs><linearGradient id="spg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b8fbff"/><stop offset=".4" stop-color="#2fe6ff"/><stop offset="1" stop-color="#2f6bff"/></linearGradient></defs><circle class="ring" cx="128" cy="128" r="90"/><circle class="orbit o1" cx="128" cy="128" r="104"/><circle class="orbit o2" cx="128" cy="128" r="120"/><g transform="translate(128 131) skewX(-10) translate(-128 -131)"><path class="ms" d="M90 190V72h41a33 33 0 0 1 0 66h-41M131 138l45 52"/></g></svg><p><span style="--d:0">R</span><span style="--d:1">O</span><span style="--d:2">U</span><span style="--d:3">B</span><span style="--d:4">A</span></p></div>
 <div id="bg"><div class="bt"><div class="m m1"></div><div class="m m2"></div><div class="m m3"></div></div><div id="bgi"></div></div>
 
@@ -907,6 +951,7 @@ home(){
     <span class="fplay">${ic(cur&&!A().paused?'pause':'play')}</span></div>
     <span class="eqx"><b></b><b></b><b></b><b></b><b></b></span></button>
   <div class="stats"><div><b>${tracks.length}</b><small>${tracks.length>1?'sons':'son'}</small></div><div><b>${ar.length}</b><small>${ar.length>1?'artistes':'artiste'}</small></div><div><b>${mins>=60?Math.round(mins/60)+' h':mins+' min'}</b><small>d'écoute</small></div><div><b>${plays}</b><small>écoutes</small></div></div>
+  <button class="wrb" data-act="wrapped"><span class="wrbi">${ic('play')}</span><span><b>Ton récap ROUBA</b><small>Tes artistes, tes sons, ton temps d'écoute</small></span><span class="chev">›</span></button>
   <div class="quick">${quick.join('')}</div>
   ${mixes?`<h2 class="sec">Tes mixes</h2><div class="shelf mixes">${mixes}</div>`:''}
   ${recent.length?`<h2 class="sec">Écoutés récemment</h2><div class="shelf">${trkCards(recent,'Écoutés récemment')}</div>`:''}
@@ -1016,7 +1061,7 @@ async function playTrack(id,o={}){
   if(ctx)setTimeout(()=>{if(ctx&&ctx.state!=='running'&&!el.paused){ctx.resume().catch(()=>{});setTimeout(()=>{if(ctx.state!=='running')toast('Pas de son ? Active « Mode compatible » dans les réglages')},800)}},700);
   const old=act;act=i;
   if(fade&&old!==i){ramp(i,1,fade);ramp(old,0,fade);setTimeout(()=>{if(old!==act)els[old].pause()},fade*1000+150)}else if(old!==i)els[old].pause();
-  xfading=false;m.plays=(m.plays||0)+1;m.lastPlayed=Date.now();put('meta',m).catch(()=>{});
+  xfading=false;m.plays=(m.plays||0)+1;m.lastPlayed=Date.now();try{const H=JSON.parse(localStorage.getItem('mm-hist')||'[]');H.push([Date.now(),m.id]);localStorage.setItem('mm-hist',JSON.stringify(H.slice(-6000)))}catch(e){}put('meta',m).catch(()=>{});
   updateNow();saveState();
   if(!m.lyrics)fetchLyrics(m).then(ok=>{if(ok&&panel==='l'&&cur===m)updateUp()});
 }
@@ -1279,7 +1324,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 14</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 15</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
@@ -1343,6 +1388,7 @@ document.addEventListener('click',async e=>{
     case 'setcov':{const t=T(d.a);t.art=d.u;t.artOff=false;await put('meta',t);await rmImg('t:'+t.id).catch(()=>{});closeSheet();render();if(cur)updateNow();toast('Pochette changée');break}
     case 'lyrnow':if(cur){fetchLyrics(cur,true).then(ok=>{if(!ok)toast('Toujours rien trouvé');updateUp()});$('#panel').innerHTML='<h3>Paroles</h3><p class="a">Recherche…</p>'}break;
     case 'addmenu':addMenu();break;
+    case 'wrapped':wrapped();break;
     case 'glogin':gLogin();break;
     case 'glogout':gLogout();break;
     case 'syncnow':syncNow(true);break;
@@ -1546,6 +1592,60 @@ async function acctBoot(){
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&acct&&tokOk()&&Date.now()-lastSync>5*60000)syncNow(false)});
 addEventListener('online',()=>{if(acct&&tokOk())syncSoon(3000)});
+
+/* ---------- récap « Wrapped » ---------- */
+function wrapped(){
+  if(!tracks.length){toast('Ajoute des sons pour avoir ton récap');return}
+  const ar=artists().sort((a,b)=>b.plays-a.plays||b.n-a.n),tops=[...tracks].sort((a,b)=>(b.plays||0)-(a.plays||0)).slice(0,5),tA=ar.slice(0,5);
+  const plays=tracks.reduce((s,t)=>s+(t.plays||0),0),mins=Math.round(tracks.reduce((s,t)=>s+(t.plays||0)*(t.dur||180),0)/60);
+  const favs=tracks.filter(t=>t.fav).length,a1=ar[0],y=new Date().getFullYear();
+  let hour='';try{const H=JSON.parse(localStorage.getItem('mm-hist')||'[]');if(H.length>=8){const c=new Array(24).fill(0);H.forEach(([t])=>c[new Date(t).getHours()]++);const h=c.indexOf(Math.max(...c));hour=h}}catch(e){}
+  const mood=hour===''?'':hour<5?['Oiseau de nuit','Tu écoutes surtout entre minuit et 5 h. La nuit, c\'est ton studio.']:hour<12?['Lève-tôt','Tu lances ta musique surtout le matin. Énergie dès le réveil.']:hour<18?['Mode journée','Ta musique t\'accompagne surtout l\'après-midi.']:['Vibe du soir','C\'est le soir que tu montes le son.'];
+  const ph=n=>{const u=arCover(n);return u?`<span class="wph" style="background-image:url(${u})"></span>`:`<span class="wph">${cv(null,n,ini(n))}</span>`};
+  const S=[
+    `<div class="ws s0"><div class="wlogo"><img src="${$('.logo img').src}" alt=""></div><small>ROUBA</small><h2>Ton récap<br><em>${y}</em></h2><p>Touche à droite pour avancer</p></div>`,
+    `<div class="ws s1"><small>Cette année tu as écouté</small><h2 class="big"><span data-count="${mins>=600?Math.round(mins/60):mins}">0</span></h2><h3>${mins>=600?'heures':'minutes'} de musique</h3><p>${plural(plays,'écoute','écoutes')} · ${plural(tracks.length,'son','sons')} dans ta bibliothèque</p></div>`,
+    a1?`<div class="ws s2"><small>Ton artiste n°1</small>${ph(a1.name)}<h2>${esc(a1.name)}</h2><p>${a1.plays?plural(a1.plays,'écoute','écoutes')+' · ':''}${plural(a1.n,'son','sons')}</p></div>`:'',
+    `<div class="ws s3"><small>Tes sons les plus écoutés</small><ol class="wl">${tops.map((t,i)=>`<li style="--i:${i}"><b>${i+1}</b>${tCv(t,'s')}<span><strong>${esc(t.title)}</strong><em>${esc(t.artist)}${t.plays?' · '+t.plays+'×':''}</em></span></li>`).join('')}</ol></div>`,
+    `<div class="ws s4"><small>Tes artistes du moment</small><ol class="wl">${tA.map((a,i)=>`<li style="--i:${i}"><b>${i+1}</b>${cv(arCover(a.name),a.name,ini(a.name),'s')}<span><strong>${esc(a.name)}</strong><em>${plural(a.n,'son','sons')}${a.plays?' · '+plural(a.plays,'écoute','écoutes'):''}</em></span></li>`).join('')}</ol></div>`,
+    mood?`<div class="ws s5"><small>Ton moment préféré</small><h2 class="big">${hour}h</h2><h3>${mood[0]}</h3><p>${mood[1]}</p></div>`:'',
+    `<div class="ws s6"><small>Ta bibliothèque</small><div class="wg"><div><b data-count="${tracks.length}">0</b><span>sons</span></div><div><b data-count="${ar.length}">0</b><span>artistes</span></div><div><b data-count="${favs}">0</b><span>likés</span></div><div><b data-count="${albums.length}">0</b><span>albums</span></div></div></div>`,
+    `<div class="ws s7"><small>C'est ton année</small><h2>Partage<br><em>ton récap</em></h2><p>Une image prête pour ta story Instagram ou WhatsApp.</p><button class="gbtn" data-act="wrshare">${ic('nextUp')}Partager l'image</button></div>`
+  ].filter(Boolean);
+  const el=document.createElement('div');el.id='wr';el.innerHTML=`<i class="wa a1"></i><i class="wa a2"></i><i class="wa a3"></i><div class="wbars">${S.map(()=>'<i><u></u></i>').join('')}</div><button class="wx" aria-label="Fermer">${ic('x')}</button><div class="wst"></div>`;
+  document.body.appendChild(el);requestAnimationFrame(()=>el.classList.add('on'));
+  let k=-1,timer=0;const D=5600;
+  const showS=n=>{if(n<0)n=0;if(n>=S.length){close();return}k=n;const st=el.querySelector('.wst');st.innerHTML=S[n];st.firstElementChild.classList.add('in');el.dataset.s=n;
+    el.querySelectorAll('.wbars i').forEach((b,i)=>{const u=b.firstElementChild;u.style.transition='none';u.style.width=i<n?'100%':'0';if(i===n){u.offsetWidth;u.style.transition=`width ${D}ms linear`;u.style.width='100%'}});
+    st.querySelectorAll('[data-count]').forEach(c=>{const to=+c.dataset.count,t0=performance.now();const f=t=>{const p=Math.min(1,(t-t0)/1400),e=1-Math.pow(1-p,3);c.textContent=Math.round(to*e).toLocaleString('fr-FR');if(p<1)requestAnimationFrame(f)};requestAnimationFrame(f)});
+    clearTimeout(timer);if(n<S.length-1)timer=setTimeout(()=>showS(k+1),D);if(n===S.length-1)celebrate()};
+  const close=()=>{clearTimeout(timer);el.classList.remove('on');setTimeout(()=>el.remove(),400)};
+  el.addEventListener('click',e=>{if(e.target.closest('.wx')){close();return}if(e.target.closest('[data-act=wrshare]')){e.stopPropagation();wrShare({y,mins,plays,a1,tops,tA});return}if(e.target.closest('button'))return;(e.clientX<innerWidth*.3)?showS(k-1):showS(k+1)});
+  let sy=0;el.addEventListener('touchstart',e=>{sy=e.touches[0].clientY},{passive:true});el.addEventListener('touchend',e=>{if(e.changedTouches[0].clientY-sy>120)close()});
+  showS(0);
+}
+async function wrShare({y,mins,plays,a1,tops,tA}){
+  const W=1080,H=1920,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+  const bg=g.createLinearGradient(0,0,W,H);bg.addColorStop(0,'#0b2a6e');bg.addColorStop(.5,'#050a18');bg.addColorStop(1,'#08304a');g.fillStyle=bg;g.fillRect(0,0,W,H);
+  for(const [x,yy,r,col] of [[200,300,600,'#1a5bff55'],[900,1500,700,'#14d2ff40'],[500,1000,500,'#5b2bff30']]){const rg=g.createRadialGradient(x,yy,0,x,yy,r);rg.addColorStop(0,col);rg.addColorStop(1,'#0000');g.fillStyle=rg;g.fillRect(0,0,W,H)}
+  g.strokeStyle='#7fe9ff12';g.lineWidth=2;for(let i=0;i<W;i+=60){g.beginPath();g.moveTo(i,0);g.lineTo(i,H);g.stroke()}for(let i=0;i<H;i+=60){g.beginPath();g.moveTo(0,i);g.lineTo(W,i);g.stroke()}
+  try{const im=new Image();im.src=$('.logo img').src;await im.decode();g.save();g.beginPath();g.roundRect(80,90,130,130,34);g.clip();g.drawImage(im,80,90,130,130);g.restore()}catch(e){}
+  await document.fonts.ready;const F=(s,w='900')=>`${w} ${s}px Inter, sans-serif`,D=s=>`${s}px Anton, Impact, sans-serif`;
+  g.fillStyle='#7fe9ff';g.font=F(34);g.fillText('ROUBA · RÉCAP '+y,240,168);
+  g.fillStyle='#fff';g.font=D(150);g.fillText(mins>=600?Math.round(mins/60)+' H':mins+' MIN',80,430);
+  g.fillStyle='#b9c8ea';g.font=F(40,'700');g.fillText(`de musique · ${plays} écoutes`,84,500);
+  if(a1){g.fillStyle='#7fe9ff';g.font=F(32);g.fillText('ARTISTE N°1',84,640);const lg=g.createLinearGradient(80,0,1000,0);lg.addColorStop(0,'#fff');lg.addColorStop(1,'#7ff0ff');g.fillStyle=lg;g.font=D(120);g.fillText(a1.name.toUpperCase().slice(0,16),80,770)}
+  const list=(title,items,y0)=>{g.fillStyle='#7fe9ff';g.font=F(32);g.fillText(title,84,y0);items.forEach((it,i)=>{const yy=y0+80+i*92;g.fillStyle='#2ee6ff';g.font=D(60);g.fillText(String(i+1),84,yy+10);g.fillStyle='#fff';g.font=F(44,'800');g.fillText(it[0].slice(0,26),170,yy-6);g.fillStyle='#93a3c4';g.font=F(32,'600');g.fillText(it[1].slice(0,34),170,yy+34)})};
+  list('TOP SONS',tops.map(t=>[t.title,t.artist]),900);
+  list('TOP ARTISTES',tA.slice(0,3).map(a=>[a.name,plural(a.n,'son','sons')]),1430);
+  g.fillStyle='#ffffff80';g.font=F(30,'700');g.fillText('Fait avec ROUBA',84,1840);
+  const blob=await new Promise(r=>c.toBlob(r,'image/png'));const file=new File([blob],`rouba-recap-${y}.png`,{type:'image/png'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:'Mon récap ROUBA'});return}catch(e){if(e&&e.name==='AbortError')return}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file.name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},30000);toast('Image enregistrée');
+}
+/* pas de zoom au doigt */
+document.addEventListener('gesturestart',e=>e.preventDefault());
+document.addEventListener('dblclick',e=>e.preventDefault(),{passive:false});
 /* ---------- animations ---------- */
 function burst(x,y,n=22,heart=false){
   const b=document.createElement('div');b.className='burst';b.style.left=x+'px';b.style.top=y+'px';
