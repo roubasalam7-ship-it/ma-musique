@@ -1067,7 +1067,21 @@ async function playTrack(id,o={}){
   if(set.xf==='dj')setTimeout(prepDJ,2500);
   if(!m.lyrics)fetchLyrics(m).then(ok=>{if(ok&&panel==='l'&&cur===m)updateUp()});
 }
-function nextIndex(auto){if(!queue.length)return -1;if(shuffle&&queue.length>1){let n;do n=Math.floor(Math.random()*queue.length);while(n===qi);return n}const n=qi+1;return n<queue.length?n:(repeat==='all'||!auto?0:-1)}
+function nextIndex(auto){if(!queue.length)return -1;if(shuffle&&queue.length>1){let n;do n=Math.floor(Math.random()*queue.length);while(n===qi);return n}const n=qi+1;if(n<queue.length)return n;if(repeat==='all')return 0;if(extendQueue())return n;return auto?-1:0}
+// quand la liste est finie : d'abord le reste de l'artiste, puis d'autres artistes (favoris et sons les plus écoutés plus souvent)
+function autoMore(){
+  const inq=new Set(queue),art=cur?cur.artist:'';
+  const left=tracks.filter(t=>!inq.has(t.id));
+  const same=left.filter(t=>t.artist===art).sort(()=>Math.random()-.5);
+  const other=left.filter(t=>t.artist!==art).map(t=>({t,w:Math.random()*(1+(t.fav?1.5:0)+Math.min(t.plays||0,20)/10)})).sort((a,b)=>b.w-a.w).map(x=>x.t);
+  // éviter deux fois de suite le même artiste dans les suivants
+  const mix=[];let last=art;const pool=other.slice();
+  while(pool.length&&mix.length<30){let i=pool.findIndex(t=>t.artist!==last);if(i<0)i=0;const t=pool.splice(i,1)[0];mix.push(t);last=t.artist}
+  let out=same.concat(mix).map(t=>t.id);
+  if(!out.length&&tracks.length>1)out=tracks.filter(t=>!cur||t.id!==cur.id).sort(()=>Math.random()-.5).slice(0,30).map(t=>t.id);
+  return out;
+}
+function extendQueue(){const m=autoMore();if(!m.length)return false;queue.push(...m);if(!/ · Suite auto$/.test(ctxName||''))ctxName=(ctxName?ctxName+' · ':'')+'Suite auto';try{updateUp()}catch(e){}return true}
 function startCtx(k,id,shuf){
   const c=ctxs[k];if(!c||!c.ids.length)return;queue=c.ids.slice();ctxName=c.name;
   if(shuf!==undefined){shuffle=shuf}
@@ -1080,7 +1094,11 @@ function next(auto){
   const n=nextIndex(auto);if(n<0){A().pause();A().currentTime=0;return}
   qi=n;playTrack(queue[n],{fade:auto?0:.7});
 }
-function prev(){if(A().currentTime>3||!queue.length){A().currentTime=0;return}qi=(qi-1+queue.length)%queue.length;playTrack(queue[qi],{fade:.7})}
+function prev(){if(A().currentTime>3||!queue.length){A().currentTime=0;return}
+  if(qi<=0&&repeat!=='all'){ // au début : on remonte vers un autre son au lieu de rester bloqué
+    if(queue.length<2){const m=autoMore();if(!m.length){A().currentTime=0;return}queue.unshift(m[0]);qi=0;playTrack(queue[0],{fade:.7});return}
+  }
+  qi=(qi-1+queue.length)%queue.length;playTrack(queue[qi],{fade:.7})}
 function toggle(){
   if(!cur){if(tracks.length){const k=reg(tracks.map(t=>t.id),'Tous les sons');startCtx(k)}return}
   ensureCtx();if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{});
@@ -1328,7 +1346,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 18</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 19</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
