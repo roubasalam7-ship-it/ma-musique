@@ -1254,7 +1254,7 @@ const SIL='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAg
 try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
 let unlocked=false;
 function unlock(){
-  if(!set.simple){ensureCtx();if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{})}
+  if(!set.simple){ensureCtx();wakeAudio()}
   if(unlocked)return;unlocked=true;
   els.forEach(e=>{if(!e.getAttribute('src')){e.src=SIL;const p=e.play();if(p)p.then(()=>{if(e.getAttribute('src')===SIL)e.pause()}).catch(()=>{})}});
 }
@@ -1265,6 +1265,34 @@ function ensureCtx(){
     els.forEach((e,i)=>{const s=ctx.createMediaElementSource(e),g=ctx.createGain(),hp=ctx.createBiquadFilter(),lp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=10;lp.type='lowpass';lp.frequency.value=20000;g.gain.value=i===act?1:0;s.connect(hp);hp.connect(lp);lp.connect(g);g.connect(bus);gains[i]=g;filt[i]={hp,lp}});
     fxRoute();comp.connect(ana);ana.connect(ctx.destination);applyCalm()}catch(e){ctx=null}
 }
+
+/* ---------- garde-son : l'iPhone coupe parfois la sortie audio en silence ---------- */
+try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+let sndLast=performance.now(),sndBad=0,sndKickT=0,sndKicks=0,sndCT=-1,tdb=null;
+async function audioKick(){ // éteint puis rallume le moteur audio, comme quand on quitte et revient dans l'appli
+  if(!ctx||ctx.state==='closed')return;sndKickT=performance.now();
+  try{await ctx.suspend()}catch(e){}try{await ctx.resume()}catch(e){}
+}
+function wakeAudio(){
+  if(!ctx)return;if(ctx.state!=='running'){ctx.resume().catch(()=>{});return}
+  if(performance.now()-sndLast>15000&&performance.now()-sndKickT>3000)audioKick();
+}
+function sndWatch(){
+  if(!ctx||set.simple)return;const e=A();
+  if(!cur||e.paused||e.readyState<3||e.getAttribute('src')===SIL||e.currentTime<1.5){sndBad=0;sndCT=-1;return}
+  let silent=false;
+  if(ctx.state!=='running'){silent=true;ctx.resume().catch(()=>{})}
+  else{if(!tdb)tdb=new Uint8Array(ana.fftSize);ana.getByteTimeDomainData(tdb);let mn=255,mx=0;for(const v of tdb){if(v<mn)mn=v;if(v>mx)mx=v}
+    const ct=ctx.currentTime,stuck=sndCT>=0&&ct-sndCT<.2;sndCT=ct;silent=stuck||mx-mn<=1}
+  if(!silent){sndLast=performance.now();sndBad=0;sndKicks=0;return}
+  sndBad++;
+  if(sndBad>=3&&performance.now()-sndKickT>6000){sndBad=0;sndKicks++;audioKick();
+    if(sndKicks===3)toast('L’iPhone bloque le son : touche l’écran, ou active « Mode compatible » dans les réglages')}
+}
+setInterval(sndWatch,1000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ctx){audioKick()}});
+addEventListener('pageshow',()=>{if(ctx)audioKick()});
+document.addEventListener('pointerdown',()=>{if(ctx&&ctx.state!=='running'&&ctx.state!=='closed')ctx.resume().catch(()=>{});else if(ctx&&sndBad>0&&performance.now()-sndKickT>2000)audioKick()},true);
 function applyCalm(){if(!comp)return;const c=set.calm,t=ctx.currentTime;comp.threshold.setValueAtTime(c?-26:0,t);comp.ratio.setValueAtTime(c?4:1,t);comp.knee.setValueAtTime(c?20:0,t);comp.attack.setValueAtTime(.01,t);comp.release.setValueAtTime(.3,t);bus.gain.setTargetAtTime(c?1.35:1,t,.2)}
 function ramp(i,v,d){
   if(gains[i]){const g=gains[i].gain,t=ctx.currentTime;g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);d?g.linearRampToValueAtTime(v,t+d):g.setValueAtTime(v,t)}
@@ -1288,10 +1316,10 @@ async function playTrack(id,o={}){
   const ty=await sniff(blob),fixed=blob.type===ty?blob:new Blob([blob],{type:ty});
   if(urls[i])URL.revokeObjectURL(urls[i]);urls[i]=URL.createObjectURL(fixed);el.dataset.mode='blob';el.dataset.tid=id;el.src=urls[i];cur=m;
   if(o.at!==undefined){pend[i]=o.at;act=i;updateNow();return}
-  ensureCtx();if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{});
+  ensureCtx();wakeAudio();
   ramp(i,fade?0:1,0);
   try{await el.play()}catch(e){if(e&&e.name==='NotAllowedError')toast('Touche le bouton lecture pour lancer le son');else if(e&&e.name!=='AbortError'&&e.name!=='NotSupportedError')toast('Ce son ne se lit pas : '+(e.name||'erreur'))}
-  if(ctx)setTimeout(()=>{if(ctx&&ctx.state!=='running'&&!el.paused){ctx.resume().catch(()=>{});setTimeout(()=>{if(ctx.state!=='running')toast('Pas de son ? Active « Mode compatible » dans les réglages')},800)}},700);
+  
   const old=act;act=i;
   if(fade&&old!==i){ramp(i,1,fade);ramp(old,0,fade);setTimeout(()=>{if(old!==act)els[old].pause()},fade*1000+150)}else if(old!==i)els[old].pause();
   xfading=false;m.plays=(m.plays||0)+1;m.lastPlayed=Date.now();try{const H=JSON.parse(localStorage.getItem('mm-hist')||'[]');H.push([Date.now(),m.id]);localStorage.setItem('mm-hist',JSON.stringify(H.slice(-6000)))}catch(e){}put('meta',m).catch(()=>{});
@@ -1333,7 +1361,7 @@ function prev(){if(A().currentTime>3||!queue.length){A().currentTime=0;return}
   qi=(qi-1+queue.length)%queue.length;playTrack(queue[qi],{fade:.7})}
 function toggle(){
   if(!cur){if(tracks.length){const k=reg(tracks.map(t=>t.id),'Tous les sons');startCtx(k)}return}
-  ensureCtx();if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{});
+  ensureCtx();wakeAudio();
   if(A().paused){ramp(act,1,0);A().play().catch(()=>{})}else A().pause();
 }
 function playNext(id){if(!cur){queue=[id];qi=0;playTrack(id);return}queue.splice(qi+1,0,id);toast('Passe juste après');updateUp()}
@@ -1579,7 +1607,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 32</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 33</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
