@@ -741,7 +741,7 @@ const hue=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%360;retu
 const key=s=>String(s).toLocaleLowerCase('fr').normalize('NFD').replace(/[̀-ͯ]/g,'');
 const byTitle=(a,b)=>a.title.localeCompare(b.title,'fr');
 let artMap={};try{artMap=JSON.parse(localStorage.getItem('mm-artmap')||'{}')}catch(e){}
-const tCover=t=>imgs.get('t:'+t.id)||(t.album&&imgs.get('al:'+t.album))||(!t.artOff&&t.art)||(t.album&&AL(t.album)&&AL(t.album).art)||imgs.get('a:'+t.artist)||artMap[t.artist]||null;
+const tCover=t=>(!t.genCov&&imgs.get('t:'+t.id))||(t.album&&imgs.get('al:'+t.album))||(!t.artOff&&t.art)||(t.album&&AL(t.album)&&AL(t.album).art)||imgs.get('t:'+t.id)||imgs.get('a:'+t.artist)||artMap[t.artist]||null;
 const aCover=a=>imgs.get('al:'+a.id)||a.art||imgs.get('a:'+a.artist)||artMap[a.artist]||null;
 const arCover=n=>imgs.get('a:'+n)||artMap[n]||null;
 const lCover=l=>{const t=l.ids.map(T).find(Boolean);return imgs.get('l:'+l.id)||(t&&tCover(t))||null};
@@ -844,7 +844,7 @@ async function tagApply(t,tg,forAlbum){ // range un son grâce à ses infos cach
     if(!a){a={id:uid(),name:tg.album,artist:t.artist,year:tg.year||'',auto:true};albums.push(a);await put('albums',a);made=1;if(tg.pic)await setImg('al:'+a.id,tg.pic)}
     else if(tg.pic&&!imgs.has('al:'+a.id)&&!a.art)await setImg('al:'+a.id,tg.pic);
     t.album=a.id;
-  }else if(tg.pic){t.pich=await sigOf(tg.pic);if(!imgs.has('t:'+t.id))await setImg('t:'+t.id,tg.pic)}
+  }else if(tg.pic){t.pich=await sigOf(tg.pic);if(!imgs.has('t:'+t.id)||t.genCov){t.genCov=0;await setImg('t:'+t.id,tg.pic)}}
   return made;
 }
 /* sons avec la même pochette = sans doute le même album */
@@ -1137,7 +1137,7 @@ async function applyHit(t,h){
   return ch;
 }
 async function autoArt(force){
-  if(autoBusy||set.autoArt===false||!navigator.onLine)return;autoBusy=true;let n=0;
+  if(autoBusy)return;if(set.autoArt===false||!navigator.onLine){setTimeout(()=>genCovers().catch(()=>{}),800);return}autoBusy=true;let n=0;
   try{
     n+=await autoArtists(force);
     try{const f=await fixArt();if(f)n+=f}catch(e){}
@@ -1153,6 +1153,7 @@ async function autoArt(force){
       await new Promise(r=>setTimeout(r,250));
     }
   }finally{autoBusy=false}
+  setTimeout(()=>genCovers().catch(()=>{}),800);
   if(n){render();if(cur)updateNow();toast(plural(n,'son mis à jour','sons mis à jour')+' : pochettes et photos')}
   else if(force)toast('Aucune pochette trouvée sur Deezer pour tes sons');
 }
@@ -1675,7 +1676,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 35</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 36</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
@@ -1798,7 +1799,7 @@ document.addEventListener('change',async e=>{
   const img=t.files&&t.files[0];if(!img)return;t.value='';
   try{
     if(t.dataset.apic){await setImg('a:'+t.dataset.apic,img);closeSheet();render();updateNow();toast('Photo ajoutée')}
-    else if(t.id==='tcov'){await setImg('t:'+sheetCtx.id,img);const tr=T(sheetCtx.id);$('#tpick .cv').outerHTML=tCv(tr);render();updateNow();toast('Photo du son ajoutée')}
+    else if(t.id==='tcov'){await setImg('t:'+sheetCtx.id,img);{const tt=T(sheetCtx.id);if(tt&&tt.genCov){tt.genCov=0;await put('meta',tt)}}const tr=T(sheetCtx.id);$('#tpick .cv').outerHTML=tCv(tr);render();updateNow();toast('Photo du son ajoutée')}
     else if(t.id==='acov'){pendCov=img;const u=URL.createObjectURL(img);const c=$('#apick .cv');c.style.backgroundImage=`url(${u})`;c.innerHTML=''}
     else if(t.id==='lcov'){await setImg('l:'+t.dataset.l,img);closeSheet();render();toast('Image ajoutée')}
     else if(t.id==='wallf'){await put('imgs',img,'wall');if(wallUrl)URL.revokeObjectURL(wallUrl);wallUrl=URL.createObjectURL(img);set.bg='wall';applyBg();saveState();closeSheet();toast('Fond d\'écran changé')}
@@ -2589,6 +2590,56 @@ function animeFrame(now){
   const S=H*.2;for(const c of s.ch){const walking=c.p==='walk'||c.p==='run';const cx=W*(c.x||.5)+(walking?Math.sin(t*.15)*W*.04:0);anChar(g,cx,gy+(c.p==='sit'?-S*.02:0)+(s.gr==='roof'?0:2),c.p==='lie'?S*.9:S,c,t,rim)}
   anFx(g,W,H,s,t,gy);g.restore();
   if(anK>.7&&(s.sky==='club'||s.fx.includes('speed'))){g.fillStyle=`rgba(255,255,255,${(anK-.7)*.35})`;g.fillRect(0,0,W,H)}
+}
+
+/* ---------- pochette imaginée : quand aucune vraie pochette n'existe ---------- */
+const STOPW=new Set('avec dans pour mais plus tout tous toute comme quand sans elle elles nous vous leur leurs cette ceux sont etre être avoir fait faire mon ton son mes tes ses moi toi lui the and you your that this with from what when have just like dont know cest jsuis jai yeah oh ah la le les des une un est pas que qui sur ne ni où ou et en au aux ce ca ça je tu il on se si y a'.split(' '));
+function topWord(t){const c={};for(const w of String(t.lyrics||'').toLowerCase().replace(/\[[^\]]*\]/g,' ').split(/[^a-zà-ÿ0-9؀-ۿ']+/))if(w.length>=4&&!STOPW.has(w))c[w]=(c[w]||0)+1;
+  let b='',n=1;for(const w in c)if(c[w]>n){n=c[w];b=w}return b}
+async function genCover(t){
+  const W=1000,cv=document.createElement('canvas');cv.width=cv.height=W;const g=cv.getContext('2d');
+  const h=hue(t.id+'|'+t.title+'|'+t.artist),th=clipTheme(t),st=STORY[th]||STORY.ciel,sc=st[h%st.length];
+  const sv=[anSeed,anB,anK,anFw];anSeed=h%997;anB=0;anK=0;anFw=[];
+  const tt=(h%900)/10+3,hz=W*(.55+(h%7)*.015),gy=W*(.78+(h%5)*.01),pan=h%400;
+  try{
+    g.save();anSky(g,W,W,sc,tt,hz);anFar(g,W,W,sc,tt,hz,pan);anGround(g,W,W,sc,tt,gy,pan);
+    const rim=sc.sky==='night'?'#8fb4ff':sc.sky==='red'?'#ff8a3a':sc.sky==='club'?'#ff5ad0':sc.sky==='storm'?'#a9c4e8':sc.sky==='day'?'#ffffff':'#ffc58a';
+    const off=sc.ch.length===1?((h>>3)%3-1)*W*.2:0,S=W*(.2+((h>>5)%3)*.05);
+    for(const c of sc.ch)anChar(g,W*(c.x||.5)+off,gy,c.p==='lie'?S*.9:S,c,tt,rim);
+    anFx(g,W,W,sc,tt,gy);g.restore();
+  }finally{[anSeed,anB,anK,anFw]=sv}
+  // étalonnage façon affiche : vignette, grain, teinte de l'artiste
+  const vg2=g.createRadialGradient(W/2,W*.45,W*.25,W/2,W/2,W*.75);vg2.addColorStop(0,'transparent');vg2.addColorStop(1,'rgba(0,0,0,.6)');g.fillStyle=vg2;g.fillRect(0,0,W,W);
+  g.globalCompositeOperation='soft-light';g.fillStyle=`hsl(${hue(t.artist)%360} 70% 50%)`;g.globalAlpha=.35;g.fillRect(0,0,W,W);g.globalAlpha=1;g.globalCompositeOperation='source-over';
+  for(let i=0;i<5000;i++){const x=sr(i*3.1)*W,y=sr(i*7.7+1)*W;g.fillStyle=sr(i+.5)>.5?'rgba(255,255,255,.05)':'rgba(0,0,0,.07)';g.fillRect(x,y,2,2)}
+  // titre
+  try{await document.fonts.load('400 120px Anton')}catch(e){}
+  const T0=String(t.title).replace(/\s*[\(\[][^\)\]]*[\)\]]/g,'').trim()||t.title,TT=T0.toUpperCase(),lay=(h>>7)%3,ar=String(t.artist==='Artiste inconnu'?'':t.artist).toUpperCase();
+  const fit=(txt,max,sz)=>{g.font=`400 ${sz}px Anton,Impact,sans-serif`;while(g.measureText(txt).width>max&&sz>40){sz-=4;g.font=`400 ${sz}px Anton,Impact,sans-serif`}return sz};
+  const lines=(txt,max,sz)=>{g.font=`400 ${sz}px Anton,Impact,sans-serif`;if(g.measureText(txt).width<=max)return[txt];const w=txt.split(' ');if(w.length<2)return[txt];let best=[txt];let bd=1e9;for(let i=1;i<w.length;i++){const a=w.slice(0,i).join(' '),b=w.slice(i).join(' '),d=Math.max(g.measureText(a).width,g.measureText(b).width);if(d<bd){bd=d;best=[a,b]}}return best};
+  g.shadowColor='rgba(0,0,0,.6)';g.shadowBlur=30;g.fillStyle='#fff';g.textBaseline='alphabetic';
+  if(lay===0){let L=lines(TT,W*.86,170),sz=Math.min(...L.map(l=>fit(l,W*.86,170)));g.font=`400 ${sz}px Anton,Impact,sans-serif`;g.textAlign='left';
+    L.forEach((l,i)=>g.fillText(l,W*.07,W*.93-(L.length-1-i)*sz*.98));g.font='700 30px Inter,system-ui,sans-serif';g.letterSpacing='8px';g.fillText(ar,W*.07,W*.93-L.length*sz*.98-6)}
+  else if(lay===1){let L=lines(TT,W*.84,150),sz=Math.min(...L.map(l=>fit(l,W*.84,150)));g.textAlign='center';g.font=`400 ${sz}px Anton,Impact,sans-serif`;
+    L.forEach((l,i)=>{const y=W*.08+sz*(i+1)*.95;g.lineWidth=3;g.strokeStyle='#fff';g.shadowBlur=0;g.strokeText(l,W/2,y);g.shadowBlur=30;g.globalAlpha=.85;g.fillText(l,W/2,y);g.globalAlpha=1});
+    g.font='700 28px Inter,system-ui,sans-serif';g.fillText(ar,W/2,W*.08+sz*L.length*.95+48)}
+  else{let sz=fit(TT,W*.84,140);g.save();g.translate(W*.05+sz*.8,W*.94);g.rotate(-Math.PI/2);g.textAlign='left';g.font=`400 ${sz}px Anton,Impact,sans-serif`;g.fillText(TT,0,0);g.restore();
+    g.font='700 28px Inter,system-ui,sans-serif';g.textAlign='right';g.fillText(ar,W*.93,W*.08)}
+  const kw=topWord(t);if(kw){g.font='italic 400 38px Georgia,serif';g.textAlign=lay===2?'right':'right';g.globalAlpha=.9;g.fillText('« '+kw+' »',W*.93,lay===1?W*.94:lay===2?W*.15:W*.1);g.globalAlpha=1}
+  g.shadowBlur=0;
+  return await new Promise(r=>cv.toBlob(r,'image/jpeg',.88));
+}
+let genBusy=false;
+async function genCovers(){
+  if(genBusy)return;genBusy=true;let n=0;
+  try{for(const t of [...tracks]){
+    if(t.genCov&&imgs.has('t:'+t.id))continue;if(imgs.has('t:'+t.id)||(!t.artOff&&t.art))continue;
+    const al=t.album&&AL(t.album);if(al&&(imgs.has('al:'+al.id)||al.art))continue;
+    if(!t.artTried&&navigator.onLine&&set.autoArt!==false)continue;
+    try{const b=await genCover(t);if(b){t.genCov=1;await setImg('t:'+t.id,b,true);await put('meta',t,undefined,true);n++;if(n%4===0)render()}}catch(e){console.warn('cover',e)}
+    await new Promise(r=>setTimeout(r,40))}}
+  finally{genBusy=false}
+  if(n){render();if(cur)updateNow()}
 }
 
 function glGet(k){
