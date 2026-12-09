@@ -873,6 +873,33 @@ async function scanLib(){
   progEnd(na?plural(na,'album trouvé','albums trouvés')+' · '+plural(nt,'son rangé','sons rangés'):'Analyse terminée');render();
   const g=grpFind(true);if(!na&&!g)setTimeout(()=>toast('Rien à regrouper : tes sons n\'ont pas d\'infos d\'album ni de pochette commune'),2800);
 }
+
+/* ---------- doublons dans la bibliothèque ---------- */
+const dupKey=t=>nrm(t.artist)+'|'+nrm(t.title);
+function dupGroups(){const m=new Map();for(const t of tracks){const k=dupKey(t);if(!m.has(k))m.set(k,[]);m.get(k).push(t)}return[...m.values()].filter(g=>g.length>1)}
+async function dropTrack(id){
+  tomb('meta:'+id);const tr=db.transaction(['meta','files'],'readwrite');tr.objectStore('meta').delete(id);tr.objectStore('files').delete(id);await done(tr);await rmImg('t:'+id).catch(()=>{});
+  tracks=tracks.filter(x=>x.id!==id);const k=queue.indexOf(id);if(k>-1){queue.splice(k,1);if(k<=qi)qi--}
+  if(cur&&cur.id===id){A().pause();A().removeAttribute('src');cur=null;closePl();updateNow();playState()}
+}
+async function dupClean(){
+  let n=0;for(const g of dupGroups()){
+    const sc=t=>(t.size||0)/1e6+(t.lyrics?3:0)+(t.album?2:0)+(t.fav?1:0)+(t.artPick?1:0);g.sort((a,b)=>sc(b)-sc(a));const keep=g[0];
+    for(const t of g.slice(1)){keep.plays=(keep.plays||0)+(t.plays||0);keep.fav=keep.fav||t.fav;keep.lastPlayed=Math.max(keep.lastPlayed||0,t.lastPlayed||0);
+      if(!keep.lyrics&&t.lyrics){keep.lyrics=t.lyrics;keep.lrc=t.lrc||''}if(!keep.album&&t.album)keep.album=t.album;if(!keep.art&&t.art)keep.art=t.art;
+      for(const l of lists)if(l.ids.includes(t.id)){l.ids=l.ids.map(x=>x===t.id?keep.id:x).filter((x,i,a)=>a.indexOf(x)===i);await put('lists',l)}
+      if(cur&&cur.id===t.id)continue;await dropTrack(t.id);n++}
+    await put('meta',keep)}
+  closeSheet();render();if(cur)updateNow();toast(n?plural(n,'doublon supprimé','doublons supprimés'):'Aucun doublon');
+}
+function dupCheck(force){
+  const G=dupGroups();if(!G.length){if(force)toast('Aucun doublon dans ta bibliothèque');return false}
+  if(!force&&Date.now()-(+localStorage.getItem('mm-dupsnooze')||0)<7*864e5)return false;
+  openSheet(`<h3>${plural(G.length,'son en double','sons en double')}</h3><p class="a" style="white-space:normal;margin:0">L'appli garde la meilleure version (meilleure qualité, paroles, album) et récupère les écoutes, les j'aime et les playlists des copies.</p>
+  <div style="display:grid;gap:2px;max-height:40vh;overflow:auto">${G.map(g=>`<span class="a" style="white-space:normal">• ${esc(g[0].title)} — ${esc(g[0].artist)} <b>×${g.length}</b></span>`).join('')}</div>
+  <div class="btns"><button class="btn" data-act="nodup">Plus tard</button><button class="btn pri" data-act="dodup">Supprimer les doublons</button></div>`,{nofocus:1});
+  return true;
+}
 let importing=false;
 async function addFiles(list,forArtist,forAlbum){
   const files=[...list].filter(f=>f.type.startsWith('audio')||f.type==='video/mp4'||AUDIO_RE.test(f.name));
@@ -888,7 +915,7 @@ async function addFiles(list,forArtist,forAlbum){
       try{
         const sig=await sigOf(f);const p=parse(f.name),tg=await readTags(f);if(tg){if(tg.title)p.title=tg.title;if(tg.artist)p.artist=tg.artist}const artist=forArtist||p.artist;
         const same=names.get(nrm(artist)+'|'+nrm(p.title));
-        if(sigs.has(sig)||(same&&same.size&&Math.abs(same.size-f.size)/f.size<.03)){dup++;continue}
+        if(sigs.has(sig)||same){dup++;continue}
         const raw=new Blob([await f.arrayBuffer()],{type:f.type||''}),blob=new Blob([raw],{type:await sniff(raw)});
         const m={id:uid(),title:p.title,artist,album:forAlbum||null,fav:false,added:Date.now(),plays:0,lastPlayed:0,lyrics:'',dur:0,sig,size:f.size};
         if(forArtist&&p.artist!=='Artiste inconnu'&&key(p.artist)!==key(forArtist))m.title=p.artist+' - '+p.title;
@@ -900,7 +927,7 @@ async function addFiles(list,forArtist,forAlbum){
     }
   }finally{importing=false}
   const parts=[];if(n)parts.push(plural(n,'son ajouté','sons ajoutés'));if(dup)parts.push(plural(dup,'doublon ignoré','doublons ignorés'));if(err>0)parts.push(plural(err,'erreur','erreurs'));if(err<0)parts.push('plus de place sur l\'appareil');
-  progEnd(parts.join(' · ')||'Rien de nouveau');if(n){celebrate();syncSoon(2000);grpFind(true)}
+  progEnd(parts.join(' · ')||'Rien de nouveau');if(n){celebrate();syncSoon(2000);setTimeout(()=>{if(!dupCheck(true&&dupGroups().length>0))grpFind(true)},1500)}else if(dup&&dupGroups().length)setTimeout(()=>dupCheck(true),1500)
   render();setTimeout(()=>autoArt(),1500);
 }
 /* glisser-déposer sur PC */
@@ -1050,9 +1077,31 @@ async function fetchLyrics(t,force){
   return false;
 }
 let lrcLines=[],lrcIdx=-1;
+const simT=(a,b)=>{const x=nrm(cleanT(a)),y=nrm(cleanT(b));return!!x&&!!y&&(x===y||(Math.min(x.length,y.length)>=4&&(x.includes(y)||y.includes(x))))};
+async function strictHit(t){
+  if(t.artist==='Artiste inconnu')return null;
+  let h=pickHit(t,await jsonp('https://api.deezer.com/search?q='+encodeURIComponent('artist:"'+t.artist+'" track:"'+cleanT(t.title)+'"')+'&limit=10'));
+  if(!h)h=pickHit(t,await jsonp('https://api.deezer.com/search?q='+encodeURIComponent(t.artist+' '+cleanT(t.title))+'&limit=10'));
+  if(!h){try{const I=await itunesHits(t.artist+' '+cleanT(t.title));const m=I.find(x=>same(x.artist,t.artist)&&simT(x.title,t.title));if(m)h={album:{cover_xl:m.cover,title:m.album},artist:null,title:m.title}}catch(e){}}
+  return h;
+}
+async function fixArt(){ // répare les pochettes collées par erreur sur plusieurs sons différents
+  const by=new Map();for(const t of tracks)if(t.art&&!t.artPick&&t.artChk!==2){if(!by.has(t.art))by.set(t.art,[]);by.get(t.art).push(t)}
+  let n=0;
+  for(const L of by.values()){if(L.length<2||new Set(L.map(t=>nrm(cleanT(t.title)))).size<2)continue;
+    for(const t of L){
+      let h=null;try{h=await strictHit(t)}catch(e){if(String(e.message)==='réseau')return n}
+      const al=t.album&&AL(t.album);t.artChk=2;
+      if(al&&al.auto&&(!h||!h.album||key(h.album.title)!==key(al.name)))t.album=null;
+      t.art=h&&h.album&&!isPh(h.album.cover_xl)?h.album.cover_xl:'';if(h)await applyHit(t,h);t.artTried=Date.now();await put('meta',t);n++;
+      await new Promise(r=>setTimeout(r,250));
+    }}
+  for(const a of [...albums])if(a.auto&&!tracks.some(t=>t.album===a.id)){albums=albums.filter(x=>x!==a);await del('albums',a.id);await rmImg('al:'+a.id).catch(()=>{})}
+  return n;
+}
 function pickHit(t,data){
   const hits=(data&&data.data)||[];
-  return hits.find(h=>h.artist&&same(h.artist.name,t.artist)&&same(h.title,t.title))||hits.find(h=>h.artist&&same(h.artist.name,t.artist))||null;
+  return hits.find(h=>h.artist&&same(h.artist.name,t.artist)&&simT(h.title,t.title))||null;
 }
 async function applyHit(t,h){
   let ch=false;
@@ -1069,14 +1118,11 @@ async function autoArt(force){
   if(autoBusy||set.autoArt===false||!navigator.onLine)return;autoBusy=true;let n=0;
   try{
     n+=await autoArtists(force);
+    try{const f=await fixArt();if(f)n+=f}catch(e){}
     const todo=tracks.filter(t=>force||(!t.art&&!t.artOff&&(!t.artTried||Date.now()-t.artTried>3*864e5)));
     for(const t of todo){
       try{
-        const q=encodeURIComponent(t.artist==='Artiste inconnu'?t.title:t.artist+' '+t.title);
-        let h=t.artist==='Artiste inconnu'?null:pickHit(t,await jsonp('https://api.deezer.com/search?q='+encodeURIComponent('artist:"'+t.artist+'" track:"'+cleanT(t.title)+'"')+'&limit=10'));
-        if(!h)h=pickHit(t,await jsonp('https://api.deezer.com/search?q='+q+'&limit=10'));
-        if(!h&&t.artist!=='Artiste inconnu')h=pickHit(t,await jsonp('https://api.deezer.com/search?q='+encodeURIComponent(t.artist)+'&limit=5'));
-        if(!h&&t.artist!=='Artiste inconnu'){try{const I=await itunesHits(t.artist+' '+cleanT(t.title));const m=I.find(x=>same(x.artist,t.artist)&&same(x.title,t.title))||I.find(x=>same(x.artist,t.artist));if(m)h={album:{cover_xl:m.cover,title:m.album},artist:null,title:m.title}}catch(e){}}
+        const h=await strictHit(t);
         t.artTried=Date.now();
         if(h&&await applyHit(t,h))n++;
         await put('meta',t);
@@ -1596,7 +1642,7 @@ function settings(){
   <div class="sec">Ma musique</div>
   <div class="grp">
     ${sw('autoart',set.autoArt!==false,'Pochettes et photos automatiques','Trouvées sur internet. Tes propres photos passent en premier')}
-    ${go('data-act="autonow"','up','Chercher les pochettes maintenant')}${go('data-act="autoalb"','disc','Ranger mes sons en albums','Lit les infos cachées des fichiers et regroupe ceux qui ont la même pochette')}
+    ${go('data-act="autonow"','up','Chercher les pochettes maintenant')}${go('data-act="autoalb"','disc','Ranger mes sons en albums','Lit les infos cachées des fichiers et regroupe ceux qui ont la même pochette')}${go('data-act="dupnow"','x','Supprimer les doublons','Garde la meilleure version de chaque son')}
     ${go('data-act="transfer"','disc','Fichier de transfert','Copier ta musique sans compte Google')}
   </div>
   <div class="sec">Écran verrouillé</div>
@@ -1607,7 +1653,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 33</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 34</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
@@ -1668,7 +1714,7 @@ document.addEventListener('click',async e=>{
     case 'pickart':pickArtistPhoto(d.a);break;
     case 'setart':{const n=d.a;artMap[n]=d.u;artTried[n]=Date.now();localStorage.setItem('mm-artmap',JSON.stringify(artMap));await rmImg('a:'+n).catch(()=>{});closeSheet();render();if(cur)updateNow();toast('Photo de '+n+' changée');break}
     case 'pickcov':pickCover(d.a);break;
-    case 'setcov':{const t=T(d.a);t.art=d.u;t.artOff=false;await put('meta',t);await rmImg('t:'+t.id).catch(()=>{});closeSheet();render();if(cur)updateNow();toast('Pochette changée');break}
+    case 'setcov':{const t=T(d.a);t.art=d.u;t.artOff=false;t.artPick=true;await put('meta',t);await rmImg('t:'+t.id).catch(()=>{});closeSheet();render();if(cur)updateNow();toast('Pochette changée');break}
     case 'lyrnow':if(cur){fetchLyrics(cur,true).then(ok=>{if(!ok)toast('Toujours rien trouvé');updateUp()});$('#panel').innerHTML='<h3>Paroles</h3><p class="a">Recherche…</p>'}break;
     case 'addmenu':addMenu();break;
     case 'wrapped':wrapped();break;
@@ -1677,6 +1723,9 @@ document.addEventListener('click',async e=>{
     case 'lsart':set.lsart=d.a==='1';saveState();if(cur)updateNow();fxSheet();break;
     case 'skipgrp':{const g=sheetCtx.grp;const no=JSON.parse(localStorage.getItem('mm-nogrp')||'[]');if(g)no.push(g.k);localStorage.setItem('mm-nogrp',JSON.stringify(no));closeSheet();if(grpQ.length)setTimeout(grpNext,500);break}
     case 'autoalb':scanLib();break;
+    case 'dodup':dupClean();break;
+    case 'nodup':localStorage.setItem('mm-dupsnooze',Date.now());closeSheet();break;
+    case 'dupnow':closeSheet();setTimeout(()=>dupCheck(true),300);break;
     case 'vz':closeSheet();openVz();break;
     case 'run':closeSheet();openRun();break;
     case 'glogin':gLogin();break;
@@ -1751,7 +1800,7 @@ $('#back').onclick=back;
   for(const t of tracks){t.plays??=0;t.lastPlayed??=0;t.album??=null}
   try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
   try{const st=db.transaction('imgs').objectStore('imgs');const[ks,vs]=await Promise.all([req(st.getAllKeys()),req(st.getAll())]);ks.forEach((k,i)=>{const u=URL.createObjectURL(vs[i]);if(k==='wall')wallUrl=u;else imgs.set(String(k),u)})}catch(e){}
-  show();storage('#stor');setTimeout(()=>autoArt(),2500);acctBoot();
+  show();storage('#stor');setTimeout(()=>autoArt(),2500);setTimeout(()=>{if(!$('#sheet').classList.contains('open'))dupCheck()},4500);acctBoot();
   try{const s=JSON.parse(localStorage.getItem('mm-state')||'null');if(s){shuffle=!!s.shuffle;repeat=s.repeat||'off';ctxName=s.ctxName||ctxName;queue=(s.queue||[]).filter(id=>T(id));qi=s.qi??-1;if(s.id&&T(s.id)){if(qi<0||queue[qi]!==s.id){queue=tracks.map(t=>t.id);qi=queue.indexOf(s.id)}await playTrack(s.id,{at:s.t||0})}modes()}}catch(e){}
 })();
 
