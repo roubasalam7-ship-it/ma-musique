@@ -1618,7 +1618,15 @@ function drawViz(){
 }
 
 /* événements audio */
-let seeking=false,lastSave=0;
+let seeking=false,lastSave=0,msLast=0;
+// écran verrouillé de l'iPhone : lui dire si ça joue + où on en est, sinon la barre reste figée et on ne peut pas la glisser
+function msPos(){
+  msLast=Date.now();if(!('mediaSession' in navigator))return;const ms=navigator.mediaSession,el=A();
+  if(!el||!cur||el.getAttribute('src')===SIL)return;
+  try{ms.playbackState=el.paused?'paused':'playing'}catch(e){}
+  const d=el.duration,t=el.currentTime;
+  if(ms.setPositionState&&d&&isFinite(d)&&d>0){try{ms.setPositionState({duration:d,position:Math.max(0,Math.min(t||0,d)),playbackRate:el.paused?1:(el.playbackRate||1)})}catch(e){}}
+}
 els.forEach((el,i)=>{
   const sil=()=>el.getAttribute('src')===SIL;
   el.addEventListener('loadedmetadata',()=>{if(sil())return;if(pend[i]){el.currentTime=Math.min(pend[i],el.duration||0);pend[i]=0}if(i===act){$('#sk').max=el.duration||0;$('#td').textContent=fmt(el.duration);if(cur&&!cur.dur&&el.duration){cur.dur=el.duration;put('meta',cur).catch(()=>{})}if(cur&&!cur.src&&!cur.splitAsk&&el.duration>900){cur.splitAsk=1;put('meta',cur).catch(()=>{});const sid=cur.id;setTimeout(()=>splitAsk(sid),2500)}}});
@@ -1627,13 +1635,15 @@ els.forEach((el,i)=>{
     if(i!==act)return;const d=el.duration||0,t=el.currentTime;
     if(!seeking)$('#sk').value=t;$('#tc').textContent=fmt(t);$('#mpr').style.width=d?(t/d*100)+'%':'0';
     if(Date.now()-lastSave>5000){lastSave=Date.now();saveState()}
-    if('mediaSession' in navigator&&d&&navigator.mediaSession.setPositionState){try{navigator.mediaSession.setPositionState({duration:d,position:Math.min(t,d),playbackRate:1})}catch(e){}}
+    if(Date.now()-msLast>4000)msPos();
     syncLrc();
     if(set.xf==='dj'&&!set.simple&&!xfading&&repeat!=='one'&&d>60&&d-t<=DJLEAD&&!el.paused){const n=nextIndex(true);if(n>=0){xfading=true;djMix(n)}}
     if(set.xf&&set.xf!=='dj'&&!set.simple&&!xfading&&repeat!=='one'&&d>set.xf*3&&d-t<=set.xf&&!el.paused){const n=nextIndex(true);if(n>=0){xfading=true;qi=n;playTrack(queue[n],{fade:set.xf})}}
   });
-  el.addEventListener('play',()=>{if(i===act&&!sil())playState()});
-  el.addEventListener('pause',()=>{if(i===act&&!sil()){playState();saveState()}});
+  el.addEventListener('play',()=>{if(i===act&&!sil()){playState();msPos()}});
+  el.addEventListener('playing',()=>{if(i===act&&!sil())msPos()});
+  el.addEventListener('pause',()=>{if(i===act&&!sil()){playState();saveState();msPos()}});
+  ['seeked','durationchange','ratechange','loadedmetadata'].forEach(ev=>el.addEventListener(ev,()=>{if(i===act&&!sil())msPos()}));
   el.addEventListener('ended',()=>{if(i===act&&!sil())next(true)});
   el.addEventListener('error',async()=>{
     if(sil()||!el.getAttribute('src'))return;
@@ -1646,7 +1656,7 @@ els.forEach((el,i)=>{
   });
 });
 $('#sk').addEventListener('input',e=>{seeking=true;$('#tc').textContent=fmt(e.target.value)});
-$('#sk').addEventListener('change',e=>{A().currentTime=+e.target.value;seeking=false;xfading=false});
+$('#sk').addEventListener('change',e=>{A().currentTime=+e.target.value;seeking=false;xfading=false;msPos()});
 $('#pp').onclick=toggle;$('#mpp').onclick=toggle;$('#nxt').onclick=()=>next(false);$('#mnx').onclick=()=>next(false);$('#prv').onclick=prev;
 $('#prv').innerHTML=ic('prev','c');$('#nxt').innerHTML=ic('next','c');$('#mnx').innerHTML=ic('next','c');$('#pmore').innerHTML=ic('more','c');$('#tq').innerHTML=ic('queue','c');$('#tlyr').innerHTML=ic('lyr','c');
 $('#shf').onclick=()=>{shuffle=!shuffle;modes();updateUp();saveState()};
@@ -1658,13 +1668,13 @@ const favT=async id=>{const t=T(id);if(!t)return;t.fav=!t.fav;await put('meta',t
 $('#mfav').onclick=()=>cur&&favT(cur.id);$('#pfav').onclick=()=>cur&&favT(cur.id);
 function openPl(){$('#pl').classList.add('open');$('#pl').setAttribute('aria-hidden','false');document.body.style.overflow='hidden';drawViz()}
 function closePl(){$('#pl').classList.remove('open');$('#pl').setAttribute('aria-hidden','true');document.body.style.overflow=''}
-function skip(sec){const a=A();if(!a.duration)return;a.currentTime=Math.max(0,Math.min(a.duration-.5,a.currentTime+sec));xfading=false;toast((sec>0?'+':'')+sec+' s')}
+function skip(sec){const a=A();if(!a.duration)return;a.currentTime=Math.max(0,Math.min(a.duration-.5,a.currentTime+sec));xfading=false;msPos();toast((sec>0?'+':'')+sec+' s')}
 function setMS(){
   if(!('mediaSession' in navigator))return;const ms=navigator.mediaSession;
   const h=(a,f)=>{try{ms.setActionHandler(a,f)}catch(e){}};
   h('play',()=>{if(A().paused)toggle()});h('pause',()=>{if(!A().paused)A().pause()});
   h('previoustrack',()=>prev());h('nexttrack',()=>next(false));
-  h('seekto',d=>{if(d&&d.seekTime!=null){A().currentTime=d.seekTime;xfading=false}});
+  h('seekto',d=>{if(d&&d.seekTime!=null){const a=A(),du=a.duration||0;a.currentTime=Math.max(0,du?Math.min(d.seekTime,du-.3):d.seekTime);xfading=false;$('#sk').value=a.currentTime;$('#tc').textContent=fmt(a.currentTime);msPos()}});
   const lk=set.lock||'tracks';
   // l'iPhone n'a que deux boutons : s'il y a « reculer / avancer », il les montre à la place de précédent / suivant
   if(lk==='seek'){h('seekbackward',d=>skip(-((d&&d.seekOffset)||10)));h('seekforward',d=>skip((d&&d.seekOffset)||10));h('previoustrack',null);h('nexttrack',null)}
@@ -1775,7 +1785,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 39</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 40</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
