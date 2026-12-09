@@ -772,6 +772,107 @@ async function ensureSigs(){
 function prog(txt,k,n){let el=$('#prog');if(!el){document.body.insertAdjacentHTML('beforeend','<div class="prog" id="prog"><b></b><span></span><i><u></u></i></div>');el=$('#prog')}
   el.querySelector('b').textContent=txt;el.querySelector('span').textContent=n?`${k} / ${n}`:'';el.querySelector('u').style.width=n?(k/n*100)+'%':'0';el.classList.add('show')}
 function progEnd(msg){const el=$('#prog');if(!el)return;el.querySelector('b').textContent=msg;el.querySelector('span').textContent='';el.querySelector('u').style.width='100%';setTimeout(()=>el.classList.remove('show'),2600)}
+
+/* ---------- infos cachées dans les fichiers (ID3, MP4/M4A, FLAC) ---------- */
+const JUNK=/https?:|www\.|\.(com|net|org|fm|io|me|ma|fr)\b|telecharg|download|mp3|youtube/i;
+const ss7=(b,o)=>(b[o]&127)<<21|(b[o+1]&127)<<14|(b[o+2]&127)<<7|(b[o+3]&127);
+function tdec(b,enc){
+  try{let s;if(enc===0)s=new TextDecoder('windows-1252').decode(b);
+    else if(enc===1){const be=b[0]===0xFE&&b[1]===0xFF,bom=(b[0]===0xFE&&b[1]===0xFF)||(b[0]===0xFF&&b[1]===0xFE);s=new TextDecoder(be?'utf-16be':'utf-16le').decode(bom?b.subarray(2):b)}
+    else if(enc===2)s=new TextDecoder('utf-16be').decode(b);else s=new TextDecoder('utf-8').decode(b);
+    return s.split('\0')[0].trim()}catch(e){return ''}
+}
+function imgType(d){return d[0]===0xFF&&d[1]===0xD8?'image/jpeg':d[0]===0x89&&d[1]===0x50?'image/png':d[0]===0x52&&d[1]===0x49?'image/webp':'image/jpeg'}
+function tagOut(r){
+  const ok=v=>v&&!JUNK.test(v)?v.replace(/\s+/g,' ').trim():'';
+  const o={title:ok(r.title),artist:ok(r.aartist)||ok(r.artist),album:ok(r.album),no:parseInt(r.no)||0,year:(String(r.year||'').match(/\d{4}/)||[''])[0]};
+  if(r.pic&&r.pic.length>800)o.pic=new Blob([r.pic],{type:imgType(r.pic)});
+  if(o.artist&&/^(various|va|divers|unknown|inconnu)/i.test(o.artist))o.artist='';
+  return o.title||o.album||o.pic?o:null;
+}
+function id3Read(b,v){
+  const r={},F={TIT2:'title',TPE1:'artist',TPE2:'aartist',TALB:'album',TRCK:'no',TYER:'year',TDRC:'year',TT2:'title',TP1:'artist',TP2:'aartist',TAL:'album',TRK:'no',TYE:'year'};
+  let o=10;if(b[5]&0x40)o+=v===4?ss7(b,10):((b[10]<<24|b[11]<<16|b[12]<<8|b[13])>>>0)+4;
+  let best=-1;
+  while(o+(v===2?6:10)<b.length){
+    const id=String.fromCharCode(...b.subarray(o,o+(v===2?3:4)));if(!/^[A-Z0-9]{3,4}$/.test(id))break;
+    let sz,hd;if(v===2){sz=b[o+3]<<16|b[o+4]<<8|b[o+5];hd=6}else{sz=v===4?ss7(b,o+4):((b[o+4]<<24|b[o+5]<<16|b[o+6]<<8|b[o+7])>>>0);hd=10}
+    if(!sz||o+hd+sz>b.length)break;let d=b.subarray(o+hd,o+hd+sz);if(v===4&&(b[o+9]&1))d=d.subarray(4);
+    if(F[id]&&!r[F[id]])r[F[id]]=tdec(d.subarray(1),d[0]);
+    else if(id==='APIC'||id==='PIC'){const enc=d[0];let p;if(id==='PIC')p=4;else{p=1;while(p<d.length&&d[p])p++;p++}
+      const pt=d[p];p++;if(enc===1||enc===2){while(p+1<d.length&&(d[p]||d[p+1]))p+=2;p+=2}else{while(p<d.length&&d[p])p++;p++}
+      const rank=pt===3?2:pt===0?1:0;if(rank>best){best=rank;r.pic=d.slice(p)}}
+    o+=hd+sz;
+  }
+  return r;
+}
+async function mp4Read(f){
+  const rd=async(a,n)=>new Uint8Array(await f.slice(a,a+n).arrayBuffer()),u32=(b,o)=>(b[o]<<24|b[o+1]<<16|b[o+2]<<8|b[o+3])>>>0,ty=(b,o)=>String.fromCharCode(b[o],b[o+1],b[o+2],b[o+3]);
+  let o=0,mv=null;while(o+8<=f.size){const h=await rd(o,16);let sz=u32(h,0);if(sz===1)sz=u32(h,8)*4294967296+u32(h,12);else if(sz===0)sz=f.size-o;if(sz<8)break;if(ty(h,4)==='moov'){mv=[o,sz];break}o+=sz}
+  if(!mv||mv[1]>80e6)return {};const b=await rd(mv[0],mv[1]);
+  const kid=(s,e,name)=>{let p=s;while(p+8<=e){const sz=u32(b,p);if(sz<8)break;if(ty(b,p+4)===name)return[p+8,p+sz];p+=sz}return null};
+  let x=kid(8,b.length,'udta');x=x&&kid(x[0],x[1],'meta');x=x&&kid(x[0]+4,x[1],'ilst');if(!x)return {};
+  const r={},M={'\xa9nam':'title','\xa9ART':'artist','aART':'aartist','\xa9alb':'album','\xa9day':'year'};
+  let p=x[0];while(p+8<=x[1]){const sz=u32(b,p);if(sz<8)break;const nm=String.fromCharCode(...b.subarray(p+4,p+8)),dt=kid(p+8,p+sz,'data');
+    if(dt){const pay=b.subarray(dt[0]+8,dt[1]);if(M[nm])r[M[nm]]=new TextDecoder().decode(pay).trim();else if(nm==='trkn'&&pay.length>=4)r.no=pay[2]<<8|pay[3];else if(nm==='covr'&&!r.pic)r.pic=pay.slice()}
+    p+=sz}
+  return r;
+}
+async function flacRead(f){
+  const rd=async(a,n)=>new Uint8Array(await f.slice(a,a+n).arrayBuffer()),r={};let o=4;
+  for(let i=0;i<64&&o+4<f.size;i++){const h=await rd(o,4),last=h[0]&128,tp=h[0]&127,len=h[1]<<16|h[2]<<8|h[3];
+    if(tp===4||tp===6){const d=await rd(o+4,len),dv=new DataView(d.buffer);
+      if(tp===4){let p=4+dv.getUint32(0,true);const n=dv.getUint32(p,true);p+=4;for(let k=0;k<n&&p<d.length;k++){const l=dv.getUint32(p,true);p+=4;const s=new TextDecoder().decode(d.subarray(p,p+l));p+=l;const e=s.indexOf('=');if(e<0)continue;
+        const K=s.slice(0,e).toUpperCase(),V=s.slice(e+1),m={TITLE:'title',ARTIST:'artist',ALBUMARTIST:'aartist','ALBUM ARTIST':'aartist',ALBUM:'album',TRACKNUMBER:'no',DATE:'year'}[K];if(m&&!r[m])r[m]=V}}
+      else if(!r.pic){let p=4;const ml=dv.getUint32(p);p+=4+ml;const dl=dv.getUint32(p);p+=4+dl+16;const pl=dv.getUint32(p);p+=4;r.pic=d.slice(p,p+pl)}}
+    o+=4+len;if(last)break}
+  return r;
+}
+async function readTags(f){
+  try{const h=new Uint8Array(await f.slice(0,12).arrayBuffer()),s4=o=>String.fromCharCode(h[o],h[o+1],h[o+2],h[o+3]);
+    if(h[0]===0x49&&h[1]===0x44&&h[2]===0x33){const sz=ss7(h,6)+10;if(sz>40e6)return null;return tagOut(id3Read(new Uint8Array(await f.slice(0,sz).arrayBuffer()),h[3]))}
+    if(s4(0)==='fLaC')return tagOut(await flacRead(f));
+    if(s4(4)==='ftyp')return tagOut(await mp4Read(f));
+  }catch(e){console.warn('tags',e)}
+  return null;
+}
+async function tagApply(t,tg,forAlbum){ // range un son grâce à ses infos cachées
+  if(!tg)return 0;let made=0;if(tg.no)t.no=tg.no;if(tg.year)t.year=tg.year;
+  if(t.artist==='Artiste inconnu'&&tg.artist)t.artist=tg.artist;
+  if(!forAlbum&&!t.album&&tg.album&&key(tg.album)!==key(t.title)){
+    let a=albums.find(x=>key(x.artist)===key(t.artist)&&key(x.name)===key(tg.album));
+    if(!a){a={id:uid(),name:tg.album,artist:t.artist,year:tg.year||'',auto:true};albums.push(a);await put('albums',a);made=1;if(tg.pic)await setImg('al:'+a.id,tg.pic)}
+    else if(tg.pic&&!imgs.has('al:'+a.id)&&!a.art)await setImg('al:'+a.id,tg.pic);
+    t.album=a.id;
+  }else if(tg.pic){t.pich=await sigOf(tg.pic);if(!imgs.has('t:'+t.id))await setImg('t:'+t.id,tg.pic)}
+  return made;
+}
+/* sons avec la même pochette = sans doute le même album */
+let grpQ=[];
+function grpFind(show){
+  const no=JSON.parse(localStorage.getItem('mm-nogrp')||'[]'),m=new Map();
+  for(const t of tracks){if(t.album)continue;const k=t.pich||(!t.artOff&&t.art)||'';if(!k||no.includes(k))continue;if(!m.has(k))m.set(k,{k,ids:[]});m.get(k).ids.push(t.id)}
+  grpQ=[...m.values()].filter(g=>g.ids.length>=2);if(show&&grpQ.length)setTimeout(grpNext,1200);return grpQ.length;
+}
+function grpNext(){
+  const g=grpQ.shift();if(!g)return;const ts=g.ids.map(T).filter(Boolean);if(ts.length<2)return grpNext();
+  const cnt={};for(const t of ts)if(t.artist!=='Artiste inconnu')cnt[t.artist]=(cnt[t.artist]||0)+1;const art=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0]||'';
+  openSheet(`<form id="grpform" style="display:grid;gap:12px"><h3>Même pochette = même album ?</h3>
+  <div class="shh">${cv(tCover(ts[0]),art||'?',ini(art||'?'),'s')}<div class="tx"><span class="t">${ts.length} sons ont la même pochette</span><span class="a">${esc(art||'Artiste inconnu')}</span></div></div>
+  <div style="display:grid;gap:2px">${ts.sort((a,b)=>(a.no||999)-(b.no||999)||byTitle(a,b)).map(t=>`<span class="a" style="white-space:normal">• ${esc(t.title)}</span>`).join('')}</div>
+  <label class="f">Nom de l'album<input id="gn" required placeholder="Ex. Lalla w Mali"></label>
+  <label class="f">Artiste<input id="ga" value="${esc(art)}" list="dlg" required><datalist id="dlg">${artOpts()}</datalist></label>
+  <div class="btns"><button type="button" class="btn" data-act="skipgrp">Non, ce sont des singles</button><button class="btn pri">Créer l'album</button></div></form>`,{grp:g,nofocus:1});
+}
+async function scanLib(){
+  if(importing){toast('Un import est déjà en cours');return}closeSheet();importing=true;let na=0,nt=0;
+  try{const L=tracks.filter(t=>!t.album&&!t.tagScan);
+    for(let i=0;i<L.length;i++){const t=L[i];prog('Je lis les infos cachées de tes sons…',i,L.length);
+      try{const b=await getBlob(t.id);const tg=b&&await readTags(b);t.tagScan=1;na+=await tagApply(t,tg);if(t.album)nt++;await put('meta',t)}catch(e){}}
+  }finally{importing=false}
+  progEnd(na?plural(na,'album trouvé','albums trouvés')+' · '+plural(nt,'son rangé','sons rangés'):'Analyse terminée');render();
+  const g=grpFind(true);if(!na&&!g)setTimeout(()=>toast('Rien à regrouper : tes sons n\'ont pas d\'infos d\'album ni de pochette commune'),2800);
+}
 let importing=false;
 async function addFiles(list,forArtist,forAlbum){
   const files=[...list].filter(f=>f.type.startsWith('audio')||f.type==='video/mp4'||AUDIO_RE.test(f.name));
@@ -785,12 +886,13 @@ async function addFiles(list,forArtist,forAlbum){
     for(let k=0;k<files.length;k++){
       const f=files[k];prog('Ajout de tes sons…',k,files.length);
       try{
-        const sig=await sigOf(f);const p=parse(f.name),artist=forArtist||p.artist;
+        const sig=await sigOf(f);const p=parse(f.name),tg=await readTags(f);if(tg){if(tg.title)p.title=tg.title;if(tg.artist)p.artist=tg.artist}const artist=forArtist||p.artist;
         const same=names.get(nrm(artist)+'|'+nrm(p.title));
         if(sigs.has(sig)||(same&&same.size&&Math.abs(same.size-f.size)/f.size<.03)){dup++;continue}
         const raw=new Blob([await f.arrayBuffer()],{type:f.type||''}),blob=new Blob([raw],{type:await sniff(raw)});
         const m={id:uid(),title:p.title,artist,album:forAlbum||null,fav:false,added:Date.now(),plays:0,lastPlayed:0,lyrics:'',dur:0,sig,size:f.size};
         if(forArtist&&p.artist!=='Artiste inconnu'&&key(p.artist)!==key(forArtist))m.title=p.artist+' - '+p.title;
+        m.tagScan=1;try{await tagApply(m,tg,forAlbum)}catch(e){}
         const t=db.transaction(['meta','files'],'readwrite');t.objectStore('files').put(blob,m.id);t.objectStore('meta').put(m);await done(t);
         tracks.push(m);sigs.add(sig);names.set(nrm(m.artist)+'|'+nrm(m.title),m);n++;
         if(n%5===0)render();
@@ -798,7 +900,7 @@ async function addFiles(list,forArtist,forAlbum){
     }
   }finally{importing=false}
   const parts=[];if(n)parts.push(plural(n,'son ajouté','sons ajoutés'));if(dup)parts.push(plural(dup,'doublon ignoré','doublons ignorés'));if(err>0)parts.push(plural(err,'erreur','erreurs'));if(err<0)parts.push('plus de place sur l\'appareil');
-  progEnd(parts.join(' · ')||'Rien de nouveau');if(n){celebrate();syncSoon(2000)}
+  progEnd(parts.join(' · ')||'Rien de nouveau');if(n){celebrate();syncSoon(2000);grpFind(true)}
   render();setTimeout(()=>autoArt(),1500);
 }
 /* glisser-déposer sur PC */
@@ -1466,7 +1568,7 @@ function settings(){
   <div class="sec">Ma musique</div>
   <div class="grp">
     ${sw('autoart',set.autoArt!==false,'Pochettes et photos automatiques','Trouvées sur internet. Tes propres photos passent en premier')}
-    ${go('data-act="autonow"','up','Chercher les pochettes maintenant')}
+    ${go('data-act="autonow"','up','Chercher les pochettes maintenant')}${go('data-act="autoalb"','disc','Ranger mes sons en albums','Lit les infos cachées des fichiers et regroupe ceux qui ont la même pochette')}
     ${go('data-act="transfer"','disc','Fichier de transfert','Copier ta musique sans compte Google')}
   </div>
   <div class="sec">Écran verrouillé</div>
@@ -1477,7 +1579,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 31</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 32</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
@@ -1545,6 +1647,8 @@ document.addEventListener('click',async e=>{
     case 'fx':fxSheet();break;
     case 'setfx':setFx(d.a);fxSheet();break;
     case 'lsart':set.lsart=d.a==='1';saveState();if(cur)updateNow();fxSheet();break;
+    case 'skipgrp':{const g=sheetCtx.grp;const no=JSON.parse(localStorage.getItem('mm-nogrp')||'[]');if(g)no.push(g.k);localStorage.setItem('mm-nogrp',JSON.stringify(no));closeSheet();if(grpQ.length)setTimeout(grpNext,500);break}
+    case 'autoalb':scanLib();break;
     case 'vz':closeSheet();openVz();break;
     case 'run':closeSheet();openRun();break;
     case 'glogin':gLogin();break;
@@ -1574,6 +1678,13 @@ document.addEventListener('submit',async e=>{
     if(sheetCtx.from){const t=T(sheetCtx.from);if(t){t.album=id;await put('meta',t)}}
     const isNew=!sheetCtx.id,fromT=sheetCtx.from;closeSheet();
     if(isNew&&!fromT){go('album',id);toast('Album créé. Choisis ses sons.')}else{render();if(cur)updateNow();toast('Enregistré')}}
+  else if(f.id==='grpform'){const g=sheetCtx.grp,name=$('#gn').value.trim(),art=$('#ga').value.trim()||'Artiste inconnu';
+    let a=albums.find(x=>key(x.artist)===key(art)&&key(x.name)===key(name));
+    if(!a){a={id:uid(),name,artist:art,year:''};albums.push(a);await put('albums',a)}
+    const ts=g.ids.map(T).filter(Boolean),c0=ts[0];let pic=null;try{if(c0&&imgs.has('t:'+c0.id))pic=await (await fetch(imgs.get('t:'+c0.id))).blob()}catch(e){}
+    if(pic&&!imgs.has('al:'+a.id))await setImg('al:'+a.id,pic);else if(!pic&&c0&&c0.art&&!a.art){a.art=c0.art;await put('albums',a)}
+    for(const t of ts){t.album=a.id;if(t.artist==='Artiste inconnu')t.artist=art;await put('meta',t)}
+    closeSheet();render();toast('Album « '+name+' » créé');if(grpQ.length)setTimeout(grpNext,700)}
   else if(f.id==='nlform'){const l={id:uid(),name:$('#nln').value.trim(),ids:[sheetCtx.track]};await put('lists',l);lists.push(l);closeSheet();render();toast('Ajouté à '+l.name)}
   else if(f.id==='lform'){const id=sheetCtx.id;if(id){const l=LS(id);l.name=$('#ln').value.trim();await put('lists',l);closeSheet();render()}else{const l={id:uid(),name:$('#ln').value.trim(),ids:[]};await put('lists',l);lists.push(l);closeSheet();go('list',l.id)}}
   else if(f.id==='rnform'){const o=sheetCtx.artist,n=$('#rnn').value.trim();if(!n||n===o){closeSheet();return}
