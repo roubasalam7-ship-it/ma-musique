@@ -892,6 +892,28 @@ async function dupClean(){
     await put('meta',keep)}
   closeSheet();render();if(cur)updateNow();toast(n?plural(n,'doublon supprimé','doublons supprimés'):'Aucun doublon');
 }
+
+async function artistMerge(){ // « Pause » et « PAUSE » = le même artiste
+  const by=new Map();for(const t of tracks){const k=nrm(t.artist);if(!k)continue;if(!by.has(k))by.set(k,new Map());const m=by.get(k);m.set(t.artist,(m.get(t.artist)||0)+1)}
+  for(const a of albums){const k=nrm(a.artist);if(by.has(k)&&!by.get(k).has(a.artist))by.get(k).set(a.artist,0)}
+  let ch=0;
+  for(const m of by.values()){if(m.size<2)continue;
+    const sc=n=>m.get(n)*10+(n!==n.toUpperCase()&&n!==n.toLowerCase()?5:0)+(imgs.has('a:'+n)?40:0)+(artMap[n]?3:0);
+    const names=[...m.keys()].sort((a,b)=>sc(b)-sc(a)),keep=names[0];
+    for(const o of names.slice(1)){
+      for(const t of tracks)if(t.artist===o){t.artist=keep;await put('meta',t)}
+      for(const a of albums)if(a.artist===o){a.artist=keep;await put('albums',a)}
+      if(!imgs.has('a:'+keep)&&imgs.has('a:'+o)){try{await setImg('a:'+keep,await (await fetch(imgs.get('a:'+o))).blob())}catch(e){}}
+      if(!artMap[keep]&&artMap[o])artMap[keep]=artMap[o];ch++}}
+  const seen=new Map();
+  for(const a of [...albums]){const k=nrm(a.artist)+'|'+nrm(a.name),k0=seen.get(k);if(!k0){seen.set(k,a);continue}
+    for(const t of tracks)if(t.album===a.id){t.album=k0.id;await put('meta',t)}
+    if(!imgs.has('al:'+k0.id)&&imgs.has('al:'+a.id)){try{await setImg('al:'+k0.id,await (await fetch(imgs.get('al:'+a.id))).blob())}catch(e){}}
+    if(!k0.art&&a.art){k0.art=a.art;await put('albums',k0)}
+    albums=albums.filter(x=>x!==a);tomb('albums:'+a.id);await del('albums',a.id);await rmImg('al:'+a.id).catch(()=>{});ch++}
+  if(ch){try{localStorage.setItem('mm-artmap',JSON.stringify(artMap))}catch(e){}render();if(cur)updateNow()}
+  return ch;
+}
 function dupCheck(force){
   const G=dupGroups();if(!G.length){if(force)toast('Aucun doublon dans ta bibliothèque');return false}
   if(!force&&Date.now()-(+localStorage.getItem('mm-dupsnooze')||0)<7*864e5)return false;
@@ -927,7 +949,7 @@ async function addFiles(list,forArtist,forAlbum){
     }
   }finally{importing=false}
   const parts=[];if(n)parts.push(plural(n,'son ajouté','sons ajoutés'));if(dup)parts.push(plural(dup,'doublon ignoré','doublons ignorés'));if(err>0)parts.push(plural(err,'erreur','erreurs'));if(err<0)parts.push('plus de place sur l\'appareil');
-  progEnd(parts.join(' · ')||'Rien de nouveau');if(n){celebrate();syncSoon(2000);setTimeout(()=>{if(!dupCheck(true&&dupGroups().length>0))grpFind(true)},1500)}else if(dup&&dupGroups().length)setTimeout(()=>dupCheck(true),1500)
+  progEnd(parts.join(' · ')||'Rien de nouveau');if(n){celebrate();syncSoon(2000);setTimeout(async()=>{await artistMerge().catch(()=>{});if(!dupCheck(true&&dupGroups().length>0))grpFind(true)},1500)}else if(dup&&dupGroups().length)setTimeout(()=>dupCheck(true),1500)
   render();setTimeout(()=>autoArt(),1500);
 }
 /* glisser-déposer sur PC */
@@ -1653,7 +1675,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 34</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 35</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
@@ -1800,7 +1822,7 @@ $('#back').onclick=back;
   for(const t of tracks){t.plays??=0;t.lastPlayed??=0;t.album??=null}
   try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
   try{const st=db.transaction('imgs').objectStore('imgs');const[ks,vs]=await Promise.all([req(st.getAllKeys()),req(st.getAll())]);ks.forEach((k,i)=>{const u=URL.createObjectURL(vs[i]);if(k==='wall')wallUrl=u;else imgs.set(String(k),u)})}catch(e){}
-  show();storage('#stor');setTimeout(()=>autoArt(),2500);setTimeout(()=>{if(!$('#sheet').classList.contains('open'))dupCheck()},4500);acctBoot();
+  show();storage('#stor');setTimeout(()=>autoArt(),2500);setTimeout(async()=>{await artistMerge().catch(()=>{});if(!$('#sheet').classList.contains('open'))dupCheck()},4500);acctBoot();
   try{const s=JSON.parse(localStorage.getItem('mm-state')||'null');if(s){shuffle=!!s.shuffle;repeat=s.repeat||'off';ctxName=s.ctxName||ctxName;queue=(s.queue||[]).filter(id=>T(id));qi=s.qi??-1;if(s.id&&T(s.id)){if(qi<0||queue[qi]!==s.id){queue=tracks.map(t=>t.id);qi=queue.indexOf(s.id)}await playTrack(s.id,{at:s.t||0})}modes()}}catch(e){}
 })();
 
