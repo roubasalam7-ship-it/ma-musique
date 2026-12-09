@@ -1241,7 +1241,7 @@ home(){
   const top=tracks.filter(t=>t.plays).sort((a,b)=>b.plays-a.plays).slice(0,5);
   const added=[...tracks].sort((a,b)=>b.added-a.added).slice(0,12);
   const feat=cur||recent[0]||tracks[Math.floor((Date.now()/864e5)%tracks.length)],fk=reg(cur?(queue.length?queue:[feat.id]):(recent.length?recent.map(t=>t.id):tracks.map(t=>t.id)),cur?ctxName:'Pour toi');
-  const plays=tracks.reduce((s,t)=>s+(t.plays||0),0),mins=Math.round(tracks.reduce((s,t)=>s+(t.plays||0)*(t.dur||180),0)/60);
+  const plays=tracks.reduce((s,t)=>s+(t.plays||0),0),mins=Math.round(LT.tot/60);
   const topA=[...ar].sort((a,b)=>b.plays-a.plays)[0];
   const mixes=[...ar].sort((a,b)=>b.plays-a.plays||b.n-a.n).slice(0,8).map(a=>{const k=reg(aTracks(a.name).map(t=>t.id),'Mix '+a.name);return`<button class="card mix" data-pshuf="${k}">${cv(arCover(a.name),a.name,ini(a.name))}<span class="mixl"><i>MIX</i>${esc(a.name)}</span><b>Mix ${esc(a.name)}</b><small>${plural(a.n,'son','sons')} · aléatoire</small></button>`}).join('');
   return `<div class="hhead"><div><p class="hdate">${new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})}</p><h1 class="hi">${g}${acct&&acct.name?`<span>, ${esc(acct.name.split(' ')[0])}</span>`:''}</h1></div></div>
@@ -1250,7 +1250,7 @@ home(){
     <div class="fin"><span class="fk"><i class="live"></i>${cur?'EN LECTURE':recent.length?'REPRENDRE':'POUR TOI'}</span><b>${esc(feat.title)}</b><small>${esc(feat.artist)}</small>
     <span class="fplay" data-fid="${feat.id}">${ic(cur&&cur.id===feat.id&&!A().paused?'pause':'play')}</span></div>
     <span class="eqx"><b></b><b></b><b></b><b></b><b></b></span></button>
-  <div class="stats"><div><b>${tracks.length}</b><small>${tracks.length>1?'sons':'son'}</small></div><div><b>${ar.length}</b><small>${ar.length>1?'artistes':'artiste'}</small></div><div><b>${mins>=60?Math.round(mins/60)+' h':mins+' min'}</b><small>d'écoute</small></div><div><b>${plays}</b><small>écoutes</small></div></div>
+  <div class="stats"><div><b>${tracks.length}</b><small>${tracks.length>1?'sons':'son'}</small></div><div><b>${ar.length}</b><small>${ar.length>1?'artistes':'artiste'}</small></div><div><b id="ltb">${ltFmt(ltDay())}</b><small>aujourd'hui</small></div><div><b id="plb">${plays}</b><small>écoutes</small></div></div>
   <button class="wrb" data-act="wrapped"><span class="wrbi">${ic('play')}</span><span><b>Ton récap ROUBA</b><small>Tes artistes, tes sons, ton temps d'écoute</small></span><span class="chev">›</span></button>
   <div class="xrow"><button class="xt${run.on?' on':''}" data-act="run" style="--xc:#ff3b6b"><span class="xe">${xi('run')}</span><b>Mode Course</b><small>La musique suit tes pas</small></button><button class="xt${set.fx&&set.fx!=='off'?' on':''}" data-act="fx" style="--xc:#7a5bff"><span class="xe">${xi('8d')}</span><b>${({'8d':'Son 8D',concert:'Concert',stade:'Stade'})[set.fx]||'Son 8D'}</b><small>${set.fx&&set.fx!=='off'?'Activé':'Concert, stade…'}</small></button><button class="xt" data-act="vz" style="--xc:#14d2ff"><span class="xe">${xi('vz')}</span><b>Visuel 3D</b><small>Écran de soirée</small></button></div>
   <div class="quick">${quick.join('')}</div>
@@ -1313,6 +1313,23 @@ function searchRes(){
 }
 
 /* ---------- moteur audio ---------- */
+
+/* ---------- vrai temps d'écoute (compté seconde par seconde) ---------- */
+let ltW=0,ltSave=0,playAcc=0,playCounted=true;
+const dayKey=(d=new Date())=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+let LT={};try{LT=JSON.parse(localStorage.getItem('mm-lt')||'{}')}catch(e){}LT.d=LT.d||{};LT.tot=LT.tot||0;
+function ltSaveNow(){try{const ks=Object.keys(LT.d);if(ks.length>800)delete LT.d[ks[0]];localStorage.setItem('mm-lt',JSON.stringify(LT))}catch(e){}}
+function ltTick(el){
+  const n=performance.now();if(el.paused||!cur||el.getAttribute('src')===SIL){ltW=0;return}
+  if(ltW){const dt=(n-ltW)/1000;if(dt>0&&dt<2){const k=dayKey();LT.d[k]=(LT.d[k]||0)+dt;LT.tot+=dt;playAcc+=dt;
+    if(!playCounted&&playAcc>=Math.min(30,(el.duration||60)*.5)){playCounted=true;cur.plays=(cur.plays||0)+1;put('meta',cur).catch(()=>{});ltShow()}
+    if(n-ltSave>10000){ltSave=n;ltSaveNow();ltShow()}}}
+  ltW=n;
+}
+function ltShow(){const a=document.getElementById('ltb'),b=document.getElementById('plb');if(a)a.textContent=ltFmt(ltDay());if(b)b.textContent=tracks.reduce((s,t)=>s+(t.plays||0),0)}
+const ltDay=(d)=>LT.d[dayKey(d)]||0;
+const ltFmt=sec=>{const m=Math.round(sec/60);return m<60?m+' min':Math.floor(m/60)+' h'+(m%60?' '+String(m%60).padStart(2,'0'):'')};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)ltSaveNow()});
 const els=[new Audio(),new Audio()];els.forEach(e=>{e.preload='auto'});
 let filt=[],act=0,urls=[null,null],pend=[0,0],ctx=null,gains=[],bus,comp,ana,fbuf;
 let cur=null,queue=[],qi=-1,ctxName='Ta musique',shuffle=false,repeat='off',xfading=false;
@@ -1391,7 +1408,7 @@ async function playTrack(id,o={}){
   
   const old=act;act=i;
   if(fade&&old!==i){ramp(i,1,fade);ramp(old,0,fade);setTimeout(()=>{if(old!==act)els[old].pause()},fade*1000+150)}else if(old!==i)els[old].pause();
-  xfading=false;m.plays=(m.plays||0)+1;m.lastPlayed=Date.now();try{const H=JSON.parse(localStorage.getItem('mm-hist')||'[]');H.push([Date.now(),m.id]);localStorage.setItem('mm-hist',JSON.stringify(H.slice(-6000)))}catch(e){}put('meta',m).catch(()=>{});
+  xfading=false;playAcc=0;playCounted=false;ltW=0;m.lastPlayed=Date.now();try{const H=JSON.parse(localStorage.getItem('mm-hist')||'[]');H.push([Date.now(),m.id]);localStorage.setItem('mm-hist',JSON.stringify(H.slice(-6000)))}catch(e){}put('meta',m).catch(()=>{});
   updateNow();saveState();
   if(set.xf==='dj')setTimeout(prepDJ,2500);
   if(!m.lyrics)fetchLyrics(m).then(ok=>{if(ok&&panel==='l'&&cur===m)updateUp()});
@@ -1525,6 +1542,7 @@ els.forEach((el,i)=>{
   const sil=()=>el.getAttribute('src')===SIL;
   el.addEventListener('loadedmetadata',()=>{if(sil())return;if(pend[i]){el.currentTime=Math.min(pend[i],el.duration||0);pend[i]=0}if(i===act){$('#sk').max=el.duration||0;$('#td').textContent=fmt(el.duration);if(cur&&!cur.dur&&el.duration){cur.dur=el.duration;put('meta',cur).catch(()=>{})}}});
   el.addEventListener('timeupdate',()=>{
+    if(i===act)ltTick(el);
     if(i!==act)return;const d=el.duration||0,t=el.currentTime;
     if(!seeking)$('#sk').value=t;$('#tc').textContent=fmt(t);$('#mpr').style.width=d?(t/d*100)+'%':'0';
     if(Date.now()-lastSave>5000){lastSave=Date.now();saveState()}
@@ -1676,7 +1694,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 36</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 37</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
@@ -2014,7 +2032,7 @@ async function djMix(n){
   go.cancelScheduledValues(t0);go.setValueAtTime(go.value,t0+h);go.linearRampToValueAtTime(0,t0+M);
   /* recalage fin sur le temps après 1,5 s */
   if(sync)setTimeout(()=>{if(act!==inn&&cur!==bo)return;try{const po=((a.currentTime-bo.beat0)/Po)%1,Pi=60/bi.bpm,pi=((el.currentTime-bi.beat0)/Pi)%1;let df=po-pi;if(df>.5)df-=1;if(df<-.5)df+=1;if(Math.abs(df)>.04)el.currentTime+=df*Pi}catch(e){}},1500);
-  qi=n;act=inn;cur=m;m.plays=(m.plays||0)+1;m.lastPlayed=Date.now();
+  qi=n;act=inn;cur=m;playAcc=0;playCounted=false;ltW=0;m.lastPlayed=Date.now();
   try{const H=JSON.parse(localStorage.getItem('mm-hist')||'[]');H.push([Date.now(),m.id]);localStorage.setItem('mm-hist',JSON.stringify(H.slice(-6000)))}catch(e){}
   put('meta',m).catch(()=>{});updateNow();playState();saveState();toast(sync?`Mix DJ · ${Math.round(bo.bpm)} → ${Math.round(bi.bpm)} BPM`:'Mix DJ');
   setTimeout(()=>{if(act===inn)a.pause();fo.hp.frequency.setValueAtTime(10,ctx.currentTime);fo.lp.frequency.setValueAtTime(20000,ctx.currentTime);xfading=false;
@@ -2025,7 +2043,7 @@ async function djMix(n){
 function wrapped(){
   if(!tracks.length){toast('Ajoute des sons pour avoir ton récap');return}
   const ar=artists().sort((a,b)=>b.plays-a.plays||b.n-a.n),tops=[...tracks].sort((a,b)=>(b.plays||0)-(a.plays||0)).slice(0,5),tA=ar.slice(0,5);
-  const plays=tracks.reduce((s,t)=>s+(t.plays||0),0),mins=Math.round(tracks.reduce((s,t)=>s+(t.plays||0)*(t.dur||180),0)/60);
+  const plays=tracks.reduce((s,t)=>s+(t.plays||0),0),mins=Math.round(LT.tot/60);
   const favs=tracks.filter(t=>t.fav).length,a1=ar[0],y=new Date().getFullYear();
   let hour='';try{const H=JSON.parse(localStorage.getItem('mm-hist')||'[]');if(H.length>=8){const c=new Array(24).fill(0);H.forEach(([t])=>c[new Date(t).getHours()]++);const h=c.indexOf(Math.max(...c));hour=h}}catch(e){}
   const mood=hour===''?'':hour<5?['Oiseau de nuit','Tu écoutes surtout entre minuit et 5 h. La nuit, c\'est ton studio.']:hour<12?['Lève-tôt','Tu lances ta musique surtout le matin. Énergie dès le réveil.']:hour<18?['Mode journée','Ta musique t\'accompagne surtout l\'après-midi.']:['Vibe du soir','C\'est le soir que tu montes le son.'];
