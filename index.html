@@ -879,7 +879,7 @@ const dupKey=t=>nrm(t.artist)+'|'+nrm(t.title);
 function dupGroups(){const m=new Map();for(const t of tracks){const k=dupKey(t);if(!m.has(k))m.set(k,[]);m.get(k).push(t)}return[...m.values()].filter(g=>g.length>1)}
 async function dropTrack(id){
   tomb('meta:'+id);const tr=db.transaction(['meta','files'],'readwrite');tr.objectStore('meta').delete(id);tr.objectStore('files').delete(id);await done(tr);await rmImg('t:'+id).catch(()=>{});
-  tracks=tracks.filter(x=>x.id!==id);const k=queue.indexOf(id);if(k>-1){queue.splice(k,1);if(k<=qi)qi--}
+  const _sx=(T(id)||{}).src;tracks=tracks.filter(x=>x.id!==id);segGc(_sx);const k=queue.indexOf(id);if(k>-1){queue.splice(k,1);if(k<=qi)qi--}
   if(cur&&cur.id===id){A().pause();A().removeAttribute('src');cur=null;closePl();updateNow();playState()}
 }
 async function dupClean(){
@@ -963,7 +963,7 @@ async function buildBackup(){
   prog('Préparation de la sauvegarde…',0,0);await ensureSigs();
   const parts=[],entries=[];
   const fst=db.transaction('files').objectStore('files');
-  for(let k=0;k<tracks.length;k++){const b=await getBlob(tracks[k].id);if(b){entries.push({k:'f:'+tracks[k].id,type:b.type,size:b.size});parts.push(b)}prog('Préparation de la sauvegarde…',k+1,tracks.length)}
+  const seenF=new Set();for(let k=0;k<tracks.length;k++){const fk=srcOf(tracks[k]);if(seenF.has(fk))continue;seenF.add(fk);const b=await getBlob(fk);if(b){entries.push({k:'f:'+fk,type:b.type,size:b.size});parts.push(b)}prog('Préparation de la sauvegarde…',k+1,tracks.length)}
   const ist=db.transaction('imgs').objectStore('imgs');const[iks,ivs]=await Promise.all([req(ist.getAllKeys()),req(ist.getAll())]);
   iks.forEach((k2,x)=>{if(k2==='wall')return;entries.push({k:'i:'+k2,type:ivs[x].type,size:ivs[x].size});parts.push(ivs[x])});
   const head=JSON.stringify({v:1,date:Date.now(),tracks,albums,lists,artMap,entries});
@@ -987,13 +987,13 @@ async function importBackup(file){
     const mg=await file.slice(0,6).text();if(mg!==MAGIC)throw new Error('Ce fichier n\'est pas une sauvegarde ROUBA');
     const hl=+(await file.slice(6,18).text());const head=JSON.parse(await file.slice(18,18+hl).text());
     let off=18+hl;const at={};for(const e of head.entries){at[e.k]={...e,off};off+=e.size}
-    await ensureSigs();const sigs=new Set(tracks.map(t=>t.sig).filter(Boolean)),ids=new Set(tracks.map(t=>t.id));
+    await ensureSigs();const sigs=new Set(tracks.map(t=>t.sig).filter(Boolean)),ids=new Set(tracks.map(t=>t.id)),wrF=new Set();
     for(let k=0;k<head.tracks.length;k++){
       const t=head.tracks[k];prog('Copie de tes sons…',k,head.tracks.length);
       if(ids.has(t.id)||(t.sig&&sigs.has(t.sig))){dup++;continue}
-      const e=at['f:'+t.id];if(!e)continue;
-      const blob=new Blob([await file.slice(e.off,e.off+e.size).arrayBuffer()],{type:e.type});
-      const tx=db.transaction(['meta','files'],'readwrite');tx.objectStore('files').put(blob,t.id);tx.objectStore('meta').put(t);await done(tx);
+      const fk=t.src||t.id,e=at['f:'+fk];if(!e)continue;
+      const blob=wrF.has(fk)?null:new Blob([await file.slice(e.off,e.off+e.size).arrayBuffer()],{type:e.type});
+      const tx=db.transaction(['meta','files'],'readwrite');if(blob){tx.objectStore('files').put(blob,fk);wrF.add(fk)}tx.objectStore('meta').put(t);await done(tx);
       tracks.push(t);ids.add(t.id);if(t.sig)sigs.add(t.sig);n++;
     }
     for(const a of head.albums||[])if(!AL(a.id)){albums.push(a);await put('albums',a)}
@@ -1331,6 +1331,74 @@ const ltDay=(d)=>LT.d[dayKey(d)]||0;
 const ltFmt=sec=>{const m=Math.round(sec/60);return m<60?m+' min':Math.floor(m/60)+' h'+(m%60?' '+String(m%60).padStart(2,'0'):'')};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)ltSaveNow()});
 const els=[new Audio(),new Audio()];els.forEach(e=>{e.preload='auto'});
+/* ---------- album entier dans un seul fichier : découpage en sons « virtuels » ---------- */
+const MPp=HTMLMediaElement.prototype,ctD=Object.getOwnPropertyDescriptor(MPp,'currentTime'),duD=Object.getOwnPropertyDescriptor(MPp,'duration');
+function segWrap(e){ // l'élément audio « voit » le temps du son, pas celui du gros fichier
+  Object.defineProperty(e,'currentTime',{configurable:true,get(){const r=ctD.get.call(e);return e._seg?Math.max(0,r-e._seg.st):r},set(v){ctD.set.call(e,e._seg?(+v||0)+e._seg.st:v)}});
+  Object.defineProperty(e,'duration',{configurable:true,get(){const r=duD.get.call(e);if(!e._seg||isNaN(r))return r;return Math.max(0,Math.min(e._seg.en||r,r)-e._seg.st)}});
+  const chk=()=>{if(e._seg&&e._seg.en&&!e.paused&&!e._segEnd&&ctD.get.call(e)>=e._seg.en-.06){e._segEnd=1;e.pause();e.dispatchEvent(new Event('ended'))}};
+  e.addEventListener('timeupdate',chk);setInterval(chk,120);
+  e.addEventListener('play',()=>{e._segEnd=0});
+}
+els.forEach(segWrap);
+function segSet(el,m){el._seg=m&&m.src?{st:+m.st||0,en:+m.en||0}:null;el._segEnd=0}
+const srcOf=m=>m&&m.src||m&&m.id;
+const tsFmt=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
+function parseTL(txt,dur){
+  const out=[];for(const raw of String(txt||'').split('\n')){const l=raw.trim();if(!l)continue;
+    const m=l.match(/(?:(\d{1,2}):)?(\d{1,2}):(\d{2})/);if(!m)continue;const st=(+m[1]||0)*3600+(+m[2])*60+(+m[3]);
+    let ti=l.replace(/[\(\[]?\s*(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(\s*[-–—~]\s*(?:(\d{1,2}):)?(\d{1,2}):(\d{2}))?\s*[\)\]]?/,' ').replace(/^\s*(\d{1,2}\s*[.)\-–]\s*)?/,'').replace(/^[\s\-–—|:.•]+|[\s\-–—|:.•]+$/g,'').trim();
+    out.push({st,ti})}
+  out.sort((a,b)=>a.st-b.st);
+  const segs=[];for(let i=0;i<out.length;i++){const en=i+1<out.length?out[i+1].st:dur;if(!(en>out[i].st+5))continue;segs.push({st:out[i].st,en,ti:out[i].ti||('Piste '+(segs.length+1))})}
+  return segs;
+}
+function durOf(blob){return new Promise(r=>{const a=new Audio(),u=URL.createObjectURL(blob);let ok=0;a.preload='metadata';a.onloadedmetadata=()=>{ok=1;r(a.duration||0);URL.revokeObjectURL(u)};a.onerror=()=>{r(0);URL.revokeObjectURL(u)};a.src=u;setTimeout(()=>{if(!ok)r(0)},8000)})}
+async function findCuts(t){
+  const blob=await getBlob(srcOf(t));const ab=await blob.arrayBuffer();const C=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+  let buf=null;for(const sr of[8000,22050]){try{const oc=new C(1,sr,sr);buf=await new Promise((r,j)=>{const p=oc.decodeAudioData(ab.slice(0),r,j);if(p&&p.catch)p.catch(j)});break}catch(e){}}
+  if(!buf)throw new Error('decode');
+  const sr=buf.sampleRate,win=Math.round(sr*.05),N=Math.floor(buf.length/win),rms=new Float32Array(N),chs=[];for(let c=0;c<Math.min(2,buf.numberOfChannels);c++)chs.push(buf.getChannelData(c));
+  for(let k=0;k<N;k++){let s=0,q=0;for(const ch of chs)for(let j=k*win;j<(k+1)*win;j+=3){const v=ch[j];s+=v*v;q++}rms[k]=Math.sqrt(s/q)}
+  const so=[...rms].sort((a,b)=>a-b),med=so[N>>1]||0,thr=Math.max(med*.1,.004),gaps=[];
+  for(let k=0;k<N;){if(rms[k]<thr){let e=k;while(e<N&&rms[e]<thr)e++;const len=(e-k)*.05;if(len>=.6)gaps.push({t:(k+e)/2*.05,len});k=e}else k++}
+  const D=buf.duration;gaps.sort((a,b)=>b.len-a.len);const cut=[];
+  for(const g of gaps){if(g.t<40||D-g.t<40)continue;if(cut.every(c=>Math.abs(c-g.t)>50))cut.push(g.t)}
+  cut.sort((a,b)=>a-b);return{cuts:cut,dur:D};
+}
+async function splitSheet(id){
+  const t=T(id);if(!t)return;
+  openSheet(`<form id="splform" style="display:grid;gap:12px"><h3>Découper en plusieurs sons</h3>
+  <p class="a" style="white-space:normal;margin:0">Colle la liste des sons avec leur heure de début, une ligne par son (comme sous les vidéos YouTube). Ou laisse l'appli trouver les silences entre les sons, puis écris les titres.</p>
+  <label class="f">Liste des sons<textarea id="spl" placeholder="0:00 Intro&#10;3:12 Deuxième son&#10;6:45 Troisième son"></textarea></label>
+  <button type="button" class="btn" data-act="splauto" data-a="${id}">Trouver les silences automatiquement</button><span id="splmsg" class="a" style="white-space:normal"></span>
+  <label class="f">Nom de l'album<input id="spa" value="${esc(t.title)}" required></label>
+  <label class="f">Artiste<input id="spr" value="${esc(t.artist)}" list="dls" required><datalist id="dls">${artOpts()}</datalist></label>
+  <div class="btns"><button type="button" class="btn" data-act="close">Annuler</button><button class="btn pri">Découper</button></div></form>`,{id,nofocus:1});
+}
+function splitAsk(id){const t=T(id);if(!t||$('#sheet').classList.contains('open'))return;
+  openSheet(`<h3>C'est un album entier ?</h3><p class="a" style="white-space:normal;margin:0">« ${esc(t.title)} » dure ${tsFmt(t.dur||0)}. Si c'est plusieurs sons dans un seul fichier, l'appli peut le découper en vrais sons séparés.</p>
+  <div class="btns"><button class="btn" data-act="close">Non</button><button class="btn pri" data-act="splitalb" data-a="${id}">Découper</button></div>`,{nofocus:1})}
+async function splitDo(){
+  const t=T(sheetCtx.id);if(!t)return;let dur=t.dur;if(!dur){try{dur=await durOf(await getBlob(srcOf(t)))}catch(e){}}
+  const segs=parseTL($('#spl').value,dur||0);if(segs.length<2){toast('Il faut au moins 2 sons avec leur heure de début');return}
+  const name=$('#spa').value.trim()||t.title,art=$('#spr').value.trim()||t.artist;
+  let a=albums.find(x=>key(x.artist)===key(art)&&key(x.name)===key(name));if(!a){a={id:uid(),name,artist:art,year:t.year||''};albums.push(a);await put('albums',a)}
+  if(imgs.has('t:'+t.id)&&!t.genCov&&!imgs.has('al:'+a.id)){try{await setImg('al:'+a.id,await (await fetch(imgs.get('t:'+t.id))).blob())}catch(e){}}else if(t.art&&!a.art){a.art=t.art;await put('albums',a)}
+  if(cur&&cur.id===t.id){A().pause();A().removeAttribute('src');cur=null;closePl();updateNow();playState()}
+  let src=t.src,base=t.src?(+t.st||0):0;if(!src){src='sx_'+uid();const big=await getBlob(t.id);const tw=db.transaction('files','readwrite');tw.objectStore('files').put(big,src);await done(tw)}
+  for(let i=0;i<segs.length;i++){const g=segs[i];const ix=g.ti.search(/\s[-–—]\s/);if(ix>0&&key(g.ti.slice(0,ix).trim())===key(art))g.ti=g.ti.slice(ix+3).trim()||g.ti;const m={id:uid(),title:g.ti,artist:art,album:a.id,no:i+1,src,st:base+g.st,en:base+g.en,dur:g.en-g.st,fav:false,added:Date.now()+i,plays:0,lastPlayed:0,lyrics:'',sig:null,size:0,tagScan:1,splitAsk:1};
+    tracks.push(m);await put('meta',m)}
+  // l'ancien gros son disparaît de la liste, son fichier reste pour les nouveaux sons
+  tomb('meta:'+t.id);const tr=db.transaction(['meta','files'],'readwrite');tr.objectStore('meta').delete(t.id);if(!t.src)tr.objectStore('files').delete(t.id);await done(tr);
+  tracks=tracks.filter(x=>x.id!==t.id);const k=queue.indexOf(t.id);if(k>-1){queue.splice(k,1);if(k<=qi)qi--}
+  for(const l of lists)if(l.ids.includes(t.id)){l.ids=l.ids.filter(x=>x!==t.id);await put('lists',l)}
+  closeSheet();render();go('album',a.id);toast(plural(segs.length,'son créé','sons créés')+' dans « '+name+' »');
+}
+async function segGc(src){ // supprime le gros fichier quand plus aucun son ne l'utilise
+  if(!src||tracks.some(o=>o.id===src||o.src===src))return;try{const tr=db.transaction('files','readwrite');tr.objectStore('files').delete(src);await done(tr)}catch(e){}
+}
+
 let filt=[],act=0,urls=[null,null],pend=[0,0],ctx=null,gains=[],bus,comp,ana,fbuf;
 let cur=null,queue=[],qi=-1,ctxName='Ta musique',shuffle=false,repeat='off',xfading=false;
 let set={xf:6,calm:true,bg:'artist'},wallUrl=null,sleepAt=0;
@@ -1396,12 +1464,12 @@ async function sniff(blob){
 const getBlob=id=>req(db.transaction('files').objectStore('files').get(id));
 async function playTrack(id,o={}){
   const m=T(id);if(!m)return;
-  let blob;try{blob=await req(db.transaction('files').objectStore('files').get(id))}catch(e){}
+  let blob;try{blob=await req(db.transaction('files').objectStore('files').get(srcOf(m)))}catch(e){}
   if(!blob){toast('Fichier introuvable');return}
   const busy=cur&&!A().paused&&o.at===undefined,i=busy?1-act:act,fade=busy&&!set.simple?(o.fade??.6):0,el=els[i];
   const ty=await sniff(blob),fixed=blob.type===ty?blob:new Blob([blob],{type:ty});
-  if(urls[i])URL.revokeObjectURL(urls[i]);urls[i]=URL.createObjectURL(fixed);el.dataset.mode='blob';el.dataset.tid=id;el.src=urls[i];cur=m;
-  if(o.at!==undefined){pend[i]=o.at;act=i;updateNow();return}
+  segSet(el,m);if(urls[i])URL.revokeObjectURL(urls[i]);urls[i]=URL.createObjectURL(fixed);el.dataset.mode='blob';el.dataset.tid=id;el.src=urls[i];cur=m;if(m.src)pend[i]=1e-3;
+  if(o.at!==undefined){pend[i]=o.at||(m.src?1e-3:0);act=i;updateNow();return}
   ensureCtx();wakeAudio();
   ramp(i,fade?0:1,0);
   try{await el.play()}catch(e){if(e&&e.name==='NotAllowedError')toast('Touche le bouton lecture pour lancer le son');else if(e&&e.name!=='AbortError'&&e.name!=='NotSupportedError')toast('Ce son ne se lit pas : '+(e.name||'erreur'))}
@@ -1540,7 +1608,7 @@ function drawViz(){
 let seeking=false,lastSave=0;
 els.forEach((el,i)=>{
   const sil=()=>el.getAttribute('src')===SIL;
-  el.addEventListener('loadedmetadata',()=>{if(sil())return;if(pend[i]){el.currentTime=Math.min(pend[i],el.duration||0);pend[i]=0}if(i===act){$('#sk').max=el.duration||0;$('#td').textContent=fmt(el.duration);if(cur&&!cur.dur&&el.duration){cur.dur=el.duration;put('meta',cur).catch(()=>{})}}});
+  el.addEventListener('loadedmetadata',()=>{if(sil())return;if(pend[i]){el.currentTime=Math.min(pend[i],el.duration||0);pend[i]=0}if(i===act){$('#sk').max=el.duration||0;$('#td').textContent=fmt(el.duration);if(cur&&!cur.dur&&el.duration){cur.dur=el.duration;put('meta',cur).catch(()=>{})}if(cur&&!cur.src&&!cur.splitAsk&&el.duration>900){cur.splitAsk=1;put('meta',cur).catch(()=>{});const sid=cur.id;setTimeout(()=>splitAsk(sid),2500)}}});
   el.addEventListener('timeupdate',()=>{
     if(i===act)ltTick(el);
     if(i!==act)return;const d=el.duration||0,t=el.currentTime;
@@ -1558,7 +1626,7 @@ els.forEach((el,i)=>{
     if(sil()||!el.getAttribute('src'))return;
     const id=el.dataset.tid;
     if(el.dataset.mode==='blob'&&id){el.dataset.mode='data';
-      try{const blob=await getBlob(id),ty=await sniff(blob);const u=await new Promise((r,j)=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.onerror=j;fr.readAsDataURL(new Blob([blob],{type:ty}))});
+      try{const blob=await getBlob(srcOf(T(id))||id),ty=await sniff(blob);const u=await new Promise((r,j)=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.onerror=j;fr.readAsDataURL(new Blob([blob],{type:ty}))});
         if(el.dataset.tid!==id)return;el.src=u;if(i===act){ramp(i,1,0);try{await el.play()}catch(e){}}}catch(e){}
       return}
     if(i===act&&cur)toast('Ce format ne se lit pas ici (erreur '+(el.error?el.error.code:'?')+'). Essaie le Mode compatible ou un MP3.')
@@ -1612,7 +1680,7 @@ function trackMenu(id,list){
   ${mi('playnext','nextUp','Lire ensuite',`data-a="${id}"`)}${mi('addq','queue','Ajouter à la file d\'attente',`data-a="${id}"`)}${mi('pickl','list','Ajouter à une playlist',`data-a="${id}"`)}
   ${mi('fav',t.fav?'heart':'heartO',t.fav?'Retirer des titres likés':'Ajouter aux titres likés',`data-a="${id}"`)}
   ${mi('goart','user','Voir l\'artiste',`data-a="${esc(t.artist)}"`)}${al?mi('goalb','disc','Voir l\'album',`data-a="${al.id}"`):''}
-  ${mi('edit','edit','Modifier : titre, album, photo, paroles',`data-a="${id}"`)}
+  ${mi('edit','edit','Modifier : titre, album, photo, paroles',`data-a="${id}"`)}${!t.dur||t.dur>480?mi('splitalb','disc','Découper en plusieurs sons (album dans un seul fichier)',`data-a="${id}"`):''}
   ${list?mi('unlist','x','Retirer de cette playlist',`data-a="${id}" data-l="${list}"`):''}
   ${mi('deltrack','trash','Supprimer de l\'appareil',`data-a="${id}"`,'red')}`,{nofocus:1});
 }
@@ -1694,7 +1762,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 37</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 38</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
@@ -1736,7 +1804,7 @@ document.addEventListener('click',async e=>{
     case 'unlist':{const l=LS(d.l);l.ids=l.ids.filter(x=>x!==d.a);await put('lists',l);closeSheet();render();toast('Retiré de la playlist');break}
     case 'deltrack':{if(!b.dataset.c){b.dataset.c=1;b.lastChild.textContent='Sûr ? Touche encore pour supprimer';return}
       const id=d.a;tomb('meta:'+id);const tr=db.transaction(['meta','files'],'readwrite');tr.objectStore('meta').delete(id);tr.objectStore('files').delete(id);await done(tr);await rmImg('t:'+id).catch(()=>{});
-      tracks=tracks.filter(x=>x.id!==id);const k=queue.indexOf(id);if(k>-1){queue.splice(k,1);if(k<=qi)qi--}
+      const _sx=(T(id)||{}).src;tracks=tracks.filter(x=>x.id!==id);segGc(_sx);const k=queue.indexOf(id);if(k>-1){queue.splice(k,1);if(k<=qi)qi--}
       for(const l of lists)if(l.ids.includes(id)){l.ids=l.ids.filter(x=>x!==id);await put('lists',l)}
       if(cur&&cur.id===id){A().pause();A().removeAttribute('src');cur=null;closePl();updateNow();playState()}
       closeSheet();render();toast('Son supprimé');break}
@@ -1764,6 +1832,11 @@ document.addEventListener('click',async e=>{
     case 'lsart':set.lsart=d.a==='1';saveState();if(cur)updateNow();fxSheet();break;
     case 'skipgrp':{const g=sheetCtx.grp;const no=JSON.parse(localStorage.getItem('mm-nogrp')||'[]');if(g)no.push(g.k);localStorage.setItem('mm-nogrp',JSON.stringify(no));closeSheet();if(grpQ.length)setTimeout(grpNext,500);break}
     case 'autoalb':scanLib();break;
+    case 'splitalb':closeSheet();setTimeout(()=>splitSheet(d.a),250);break;
+    case 'splauto':{const t=T(d.a),msg=$('#splmsg');b.disabled=true;msg.textContent='J\'écoute le fichier pour trouver les silences… (ça peut prendre une minute)';
+      try{const r=await findCuts(t);const L=[0,...r.cuts];$('#spl').value=L.map((x,i)=>tsFmt(x)+' Piste '+(i+1)).join('\n');msg.textContent=r.cuts.length?plural(L.length,'son trouvé','sons trouvés')+'. Remplace « Piste 1, 2… » par les vrais titres, et corrige les heures si besoin.':'Pas de silence clair entre les sons : colle plutôt la liste avec les heures.'}
+      catch(e){msg.textContent='Le fichier est trop lourd pour être analysé sur ce téléphone. Essaie depuis ton PC, ou colle la liste avec les heures.'}
+      b.disabled=false;break}
     case 'dodup':dupClean();break;
     case 'nodup':localStorage.setItem('mm-dupsnooze',Date.now());closeSheet();break;
     case 'dupnow':closeSheet();setTimeout(()=>dupCheck(true),300);break;
@@ -1796,6 +1869,7 @@ document.addEventListener('submit',async e=>{
     if(sheetCtx.from){const t=T(sheetCtx.from);if(t){t.album=id;await put('meta',t)}}
     const isNew=!sheetCtx.id,fromT=sheetCtx.from;closeSheet();
     if(isNew&&!fromT){go('album',id);toast('Album créé. Choisis ses sons.')}else{render();if(cur)updateNow();toast('Enregistré')}}
+  else if(f.id==='splform'){await splitDo()}
   else if(f.id==='grpform'){const g=sheetCtx.grp,name=$('#gn').value.trim(),art=$('#ga').value.trim()||'Artiste inconnu';
     let a=albums.find(x=>key(x.artist)===key(art)&&key(x.name)===key(name));
     if(!a){a={id:uid(),name,artist:art,year:''};albums.push(a);await put('albums',a)}
@@ -1933,11 +2007,11 @@ async function syncNow(manual){
     for(const t of mt.changed)if(have.has(t.id)){await put('meta',t,undefined,true);const i=tracks.findIndex(x=>x.id===t.id);tracks[i]=t;if(cur&&cur.id===t.id)cur=t}
     Object.assign(artMap,Object.fromEntries(Object.entries(remote.artMap||{}).filter(([k])=>!artMap[k])));localStorage.setItem('mm-artmap',JSON.stringify(artMap));
     /* envoyer les sons qui ne sont pas encore dans Drive */
-    const toUp=tracks.filter(t=>!byName.has('f_'+t.id)),toDown=mt.list.filter(t=>!have.has(t.id)&&byName.has('f_'+t.id));
+    const upS=new Set(),toUp=tracks.filter(t=>{const fk=srcOf(t);if(byName.has('f_'+fk)||upS.has(fk))return false;upS.add(fk);return true}),toDown=mt.list.filter(t=>!have.has(t.id)&&byName.has('f_'+srcOf(t)));
     const tot=toUp.length+toDown.length;let k=0;
-    for(const t of toUp){step('Envoi vers ton Google Drive…',k++,tot);const b=await getBlob(t.id);if(b){await driveUp('f_'+t.id,b);up++}}
+    for(const t of toUp){step('Envoi vers ton Google Drive…',k++,tot);const b=await getBlob(srcOf(t));if(b){await driveUp('f_'+srcOf(t),b);up++}}
     /* recevoir les sons des autres appareils */
-    for(const t of toDown){step('Réception de ta musique…',k++,tot);try{const b=await driveGet(byName.get('f_'+t.id).id);const blob=new Blob([b],{type:await sniff(b)});const tr=db.transaction(['meta','files'],'readwrite');tr.objectStore('files').put(blob,t.id);tr.objectStore('meta').put(t);await done(tr);tracks.push(t);down++;if(down%5===0)render()}catch(e){if(e.auth)throw e}}
+    for(const t of toDown){step('Réception de ta musique…',k++,tot);try{const fk=srcOf(t),had=t.src?await getBlob(fk).catch(()=>null):null;let blob=null;if(!had){const b=await driveGet(byName.get('f_'+fk).id);blob=new Blob([b],{type:await sniff(b)})}const tr=db.transaction(['meta','files'],'readwrite');if(blob)tr.objectStore('files').put(blob,fk);tr.objectStore('meta').put(t);await done(tr);tracks.push(t);down++;if(down%5===0)render()}catch(e){if(e.auth)throw e}}
     /* photos et pochettes */
     const ist=db.transaction('imgs').objectStore('imgs'),ikeys=(await req(ist.getAllKeys())).map(String).filter(x=>x!=='wall');
     const iset=new Set(ikeys);
@@ -2013,8 +2087,8 @@ async function djMix(n){
   const sync=Math.abs(rate-1)<=.09;if(!sync)rate=1;
   const Po=60/bo.bpm,bar=4*Po,M=Math.min(16,Math.max(8,Math.round(16/bar)*bar||8));
   const tNow=a.currentTime,k=Math.ceil((tNow+.6-bo.beat0)/bar),tStart=bo.beat0+k*bar;let delay=tStart-tNow;if(delay<0||delay>6)delay=Math.max(0,delay%bar);
-  const blob=await getBlob(id);if(!blob){fb();return}
-  const el=els[inn],ty=await sniff(blob);if(urls[inn])URL.revokeObjectURL(urls[inn]);urls[inn]=URL.createObjectURL(new Blob([blob],{type:ty}));
+  const blob=await getBlob(srcOf(m));if(!blob){fb();return}
+  const el=els[inn],ty=await sniff(blob);segSet(el,m);if(urls[inn])URL.revokeObjectURL(urls[inn]);urls[inn]=URL.createObjectURL(new Blob([blob],{type:ty}));
   el.dataset.mode='blob';el.dataset.tid=id;el.src=urls[inn];
   await new Promise(r=>{if(el.readyState>=1)r();else{el.addEventListener('loadedmetadata',r,{once:true});setTimeout(r,1500)}});
   try{el.currentTime=bi.beat0}catch(e){}
