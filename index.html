@@ -690,6 +690,7 @@ input,textarea,select{font-size:16px}
 #aiorb.tap .aio{opacity:1;animation:aiTap 1.4s ease-in-out infinite;background:radial-gradient(circle at 35% 30%,#f3d6ff,#b05cf0 45%,#4a1a85);box-shadow:0 0 0 5px #c06bff40,0 8px 26px #7a2fd088}
 @keyframes aiTap{50%{transform:scale(1.15)}}
 .aidg{font-size:11px;opacity:.6;margin:10px 0 0;line-height:1.4}
+body.nomini #aiorb{bottom:calc(86px + env(safe-area-inset-bottom))}
 </style></head><body><div id="splash" class="v3" aria-hidden="true"><canvas id="spc"></canvas><svg class="sr" viewBox="0 0 256 256"><defs><linearGradient id="spg3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbefff"/><stop offset="1" stop-color="#c28bff"/></linearGradient></defs><g transform="translate(128 131) skewX(-10) translate(-128 -131)"><path d="M90 190V72h41a33 33 0 0 1 0 66h-41M131 138l45 52" fill="none" stroke="url(#spg3)" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/></g></svg><div class="wm"><b>rouba</b><small>ta musique, autrement</small></div></div>
 <div id="bg"><div class="bt"><div class="m m1"></div><div class="m m2"></div><div class="m m3"></div></div><div id="bgi"></div></div>
 
@@ -1605,10 +1606,11 @@ function playNext(id){if(!cur){queue=[id];qi=0;playTrack(id);return}queue.splice
 function addQueue(id){if(!cur){queue=[id];qi=0;playTrack(id);return}queue.push(id);toast('Ajouté à la file d\'attente');updateUp()}
 
 /* ---------- affichage lecture ---------- */
-let panel='';
+let panel='',miniOn=false;
+function miniShow(){const v=!!cur&&miniOn;$('#mini').classList.toggle('show',v);document.body.classList.toggle('nomini',!v)}
 function updateNow(){
   const t=cur,h=t?hue(t.artist):300;document.documentElement.style.setProperty('--hh',h);
-  $('#mini').classList.toggle('show',!!t);
+  miniShow();
   if(!t)return;
   const c=tCover(t);
   $('#mcv').innerHTML=tCv(t);$('#mt').textContent=t.title;$('#ma').textContent=t.artist;
@@ -1710,7 +1712,7 @@ els.forEach((el,i)=>{
     if(set.xf==='dj'&&!set.simple&&!xfading&&repeat!=='one'&&d>60&&d-t<=DJLEAD&&!el.paused){const n=nextIndex(true);if(n>=0){xfading=true;djMix(n)}}
     if(set.xf&&set.xf!=='dj'&&!set.simple&&!xfading&&repeat!=='one'&&d>set.xf*3&&d-t<=set.xf&&!el.paused){const n=nextIndex(true);if(n>=0){xfading=true;qi=n;playTrack(queue[n],{fade:set.xf})}}
   });
-  el.addEventListener('play',()=>{if(blessing)return;if(i===act&&!sil()){playState();msPos()}});
+  el.addEventListener('play',()=>{if(blessing)return;if(i===act&&!sil()){if(!miniOn){miniOn=true;miniShow()}playState();msPos()}});
   el.addEventListener('playing',()=>{if(i===act&&!sil())msPos()});
   el.addEventListener('pause',()=>{if(blessing)return;if(i===act&&!sil()){playState();saveState();msPos()}});
   ['seeked','durationchange','ratechange','loadedmetadata'].forEach(ev=>el.addEventListener(ev,()=>{if(i===act&&!sil())msPos()}));
@@ -1762,7 +1764,7 @@ setMS();
 let AI=(()=>{try{return JSON.parse(localStorage.getItem('mm-ai')||'{}')}catch(e){return{}}})();if(!AI.name)AI.name='Salam';if(AI.during===undefined)AI.during=true;if(!AI.r46){AI.r46=1;AI.noSR=0}
 const aiSave=()=>{try{localStorage.setItem('mm-ai',JSON.stringify(AI))}catch(e){}};
 const aiSR=window.SpeechRecognition||window.webkitSpeechRecognition;
-let aiMuteUntil=0,aiRec=null,aiOn=false,aiAwake=0,aiSpeaking=false,aiLog=[],aiRestartT=0,aiFails=0,aiDuckV=null;
+let aiAuto=false,aiMuteUntil=0,aiRec=null,aiOn=false,aiAwake=0,aiSpeaking=false,aiLog=[],aiRestartT=0,aiFails=0,aiDuckV=null;
 const aiN=s=>key(s||'').replace(/[’`]/g,"'").replace(/[^\p{L}\p{N}' ]+/gu,' ').replace(/\s+/g,' ').trim();
 const aiBig=s=>{s=' '+s+' ';const m=new Map();for(let i=0;i<s.length-1;i++){const b=s.slice(i,i+2);m.set(b,(m.get(b)||0)+1)}return m};
 function aiDice(a,b){if(!a||!b)return 0;if(a===b)return 1;const A=aiBig(a),B=aiBig(b);let x=0,na=0,nb=0;for(const v of A.values())na+=v;for(const v of B.values())nb+=v;for(const[k,v]of A)if(B.has(k))x+=Math.min(v,B.get(k));return 2*x/(na+nb)}
@@ -1796,7 +1798,9 @@ function aiListen(){
   r.onresult=e=>{if(aiSpeaking||performance.now()<aiMuteUntil)return;for(let i=e.resultIndex;i<e.results.length;i++){const res=e.results[i];const alts=[...res].map(a=>a.transcript);
       if(!res.isFinal){const n=aiN(alts[0]);if(!aiAwake&&aiFindName(n)!==-1){aiWake(true)}if(aiAwake)aiBubble(alts[0],'me',true);continue}
       aiFails=0;aiHeard(alts)}};
-  r.onerror=e=>{if(e.error==='service-not-allowed'&&AI.noSR!==1){AI.noSR=1;aiOn=false;AI.on=false;aiSave();aiUI();aiStopRec();aiSay('Sur iPhone, je ne peux pas écouter tout seul dans l’appli. Appuie sur ma bulle, puis sur le micro du clavier, et parle-moi.');setTimeout(()=>aiSheet(true),400);return}
+  r.onstart=()=>{aiAuto=false};
+  r.onerror=e=>{if(aiAuto&&(e.error==='not-allowed'||e.error==='service-not-allowed'||e.error==='audio-capture')){aiAuto=false;aiOn=false;aiStopRec();aiUI();return}
+    if(e.error==='service-not-allowed'&&AI.noSR!==1){AI.noSR=1;aiOn=false;AI.on=false;aiSave();aiUI();aiStopRec();aiSay('Sur iPhone, je ne peux pas écouter tout seul dans l’appli. Appuie sur ma bulle, puis sur le micro du clavier, et parle-moi.');setTimeout(()=>aiSheet(true),400);return}
     if(e.error==='not-allowed'||e.error==='service-not-allowed'||e.error==='audio-capture'){aiOn=false;AI.on=false;aiSave();aiUI();aiStopRec();
       aiSay(e.error==='service-not-allowed'?'La dictée de l’iPhone est bloquée pour moi. Active la dictée dans Réglages, Général, Clavier. En attendant, écris-moi ou utilise le micro du clavier.':e.error==='audio-capture'?'Le micro est déjà pris par une autre app. Ferme-la puis rallume-moi.':'Je n’ai pas accès au micro. Autorise le micro dans Réglages, Apps, Safari, puis rallume-moi.');
       setTimeout(()=>aiSheet(true),400);return}
@@ -2073,7 +2077,12 @@ setInterval(()=>{
   if(aiOn&&!aiRec&&!aiSpeaking&&!document.hidden&&(AI.during||!cur||A().paused))aiListen();
 },700);
 // au démarrage : la bulle revient ; l'écoute se rallume au premier toucher (l'iPhone exige un geste)
-setTimeout(()=>{aiUI();if(AI.on&&AI.name){const go=()=>{document.removeEventListener('pointerdown',go,true);if(AI.on&&!aiOn){aiOn=true;aiUI();aiListen()}};document.addEventListener('pointerdown',go,true)}},500);
+setTimeout(()=>{aiUI();miniShow();if(AI.on&&AI.name){
+  const evs=['touchend','click','keydown'];const go=e=>{if(e&&e.target&&e.target.closest&&e.target.closest('#aiorb'))return;evs.forEach(v=>document.removeEventListener(v,go,true));if(AI.on&&!aiOn){aiOn=true;aiUI();aiListen()}};
+  evs.forEach(v=>document.addEventListener(v,go,true));
+  // on essaie tout de suite (sans toucher) ; si l'iPhone refuse, on attend le premier toucher, sans rien couper
+  if(aiSR&&!document.hidden){aiAuto=true;aiOn=true;aiUI();aiListen()}
+}},600);
 
 /* minuteur */
 setInterval(()=>{
@@ -2176,7 +2185,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 51</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 52</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
