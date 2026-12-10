@@ -1780,6 +1780,7 @@ function aiSay(txt,then){
 function aiStopRec(){if(aiRec){try{aiRec.onend=null;aiRec.abort()}catch(e){}aiRec=null}}
 function aiListen(){
   if(!aiOn||aiSpeaking||document.hidden||!aiSR)return;if(aiRec)return;
+  if(cur&&!A().paused)return; // pendant la musique : on touche la bulle pour parler
   const r=new aiSR();aiRec=r;r.lang='fr-FR';r.continuous=true;r.interimResults=true;r.maxAlternatives=3;
   r.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){const res=e.results[i];const alts=[...res].map(a=>a.transcript);
       if(!res.isFinal){const n=aiN(alts[0]);if(!aiAwake&&aiFindName(n)!==-1){aiWake(true)}if(aiAwake)aiBubble(alts[0],'me',true);continue}
@@ -1793,9 +1794,10 @@ function aiListen(){
   try{r.start()}catch(e){aiRec=null}
 }
 function aiWake(silent){
+  if(cur&&!A().paused){A().pause();aiPausedMusic=true}
   aiAwake=Date.now();aiDuck(true);aiUI();if(navigator.vibrate)try{navigator.vibrate(15)}catch(e){}
   if(!silent)aiSay(['Oui ?','Je t’écoute','Dis-moi','Vas-y'][Math.floor(Math.random()*4)]);
-  clearTimeout(aiWake.t);aiWake.t=setTimeout(()=>{if(aiAwake&&Date.now()-aiAwake>=7500){aiAwake=0;aiDuck(false);aiUI();aiBubble('')}},8000);
+  clearTimeout(aiWake.t);aiWake.t=setTimeout(()=>{if(aiAwake&&Date.now()-aiAwake>=8500){aiAwake=0;aiDuck(false);aiUI();aiBubble('')}},9000);
 }
 function aiHeard(alts){
   // on cherche le nom dans ce qui a été entendu
@@ -1813,7 +1815,7 @@ function aiStrip(q){
   for(const x of [' s il te plait',' s\'il te plait',' stp',' svp',' please',' maintenant',' direct',' merci']){if(s.trimEnd().endsWith(x.trim()))s=s.trimEnd().slice(0,-x.trim().length)+' '}
   return s.trim();
 }
-function aiPlayIds(ids,name,first,shuf){if(!ids.length)return false;const k=reg(ids,name);unlock();if(shuf!==undefined)shuffle=shuf;startCtx(k,first,shuf);return true}
+function aiPlayIds(ids,name,first,shuf){if(!ids.length)return false;aiActed=true;aiPlay(()=>{const k=reg(ids,name);if(shuf!==undefined)shuffle=shuf;startCtx(k,first,shuf)});return true}
 function aiFind(q,mode){
   const out=[];
   if(mode!=='album'&&mode!=='artist')for(const t of tracks){const s=Math.max(aiSim(q,t.title),aiSim(q,t.title+' '+t.artist)-.02,aiSim(q,t.artist+' '+t.title)-.02);out.push({k:'t',t,s,n:t.title+' · '+t.artist})}
@@ -1828,7 +1830,7 @@ function aiMood(kind){
   if(ids.length<3)ids=tracks.map(t=>t.id);
   return ids;
 }
-function aiDo(raw){
+function aiCmd(raw){
   let n=aiN(raw).replace(AI_CMD,'').trim();
   const say=(t,f)=>aiSay(t,f);
   if(!n){aiWake(false);return}
@@ -1843,11 +1845,11 @@ function aiDo(raw){
   if(/(tu sais faire quoi|aide|qu'?est ce que tu (sais|peux) faire|tu fais quoi)/.test(n)){say('Dis par exemple : mets Dame de Paris, mets du Onzy, un son calme, suivant, pause, plus fort, c’est quoi ce son, ou arrête dans 30 minutes.');return}
   if(/(tais toi|chut|ferme la|silence)$/.test(n)&&!cur){say('D’accord.');return}
   // commandes de lecture
-  if(/^(pause|stop|arrete|arret|coupe|tais toi|chut|silence|mets? pause|mets? sur pause|arrete (la musique|le son|tout))$/.test(n)){if(cur&&!A().paused)A().pause();aiSay('Pause.');return}
-  if(/^(reprend|reprends|continue|relance|remets? (la musique|le son)|play|lecture|vas y)$/.test(n)){if(cur&&A().paused){ramp(act,1,0);A().play().catch(()=>{})}else if(!cur)toggle();aiSay('C’est reparti.');return}
-  if(/^(suivant|suivante|next|apres|d'?apres|change|zappe|skip|passe|passe au suivant|son suivant|chanson suivante|un autre|une autre|autre chose|autre son)$/.test(n)||/^(change|passe|zappe)( de| la| le)? (son|musique|chanson|titre)$/.test(n)){next(false);setTimeout(()=>cur&&aiSay(cur.title+', de '+cur.artist+'.'),900);return}
-  if(/^(precedent|precedente|avant|d'?avant|reviens|retour|recule|le son d'?avant|celui d'?avant|reviens en arriere)$/.test(n)){if(A().currentTime>3)A().currentTime=0;prev();setTimeout(()=>cur&&aiSay(cur.title+'.'),900);return}
-  if(/(recommence|depuis le debut|reprends? (du|au) debut|encore une fois)/.test(n)&&cur){A().currentTime=0;A().play().catch(()=>{});aiSay('Je le remets depuis le début.');return}
+  if(/^(pause|stop|arrete|arret|coupe|tais toi|chut|silence|mets? pause|mets? sur pause|arrete (la musique|le son|tout))$/.test(n)){aiActed=true;aiPausedMusic=false;if(cur&&!A().paused)A().pause();aiSay('Pause.');return}
+  if(/^(reprend|reprends|continue|relance|remets? (la musique|le son)|play|lecture|vas y)$/.test(n)){aiActed=true;aiPlay(()=>{if(cur&&A().paused){ramp(act,1,0);A().play().catch(()=>{})}else if(!cur)toggle()});aiSay('C’est reparti.');return}
+  if(/^(suivant|suivante|next|apres|d'?apres|change|zappe|skip|passe|passe au suivant|son suivant|chanson suivante|un autre|une autre|autre chose|autre son)$/.test(n)||/^(change|passe|zappe)( de| la| le)? (son|musique|chanson|titre)$/.test(n)){aiActed=true;aiPlay(()=>next(false));setTimeout(()=>cur&&aiSay(cur.title+', de '+cur.artist+'.'),1500);return}
+  if(/^(precedent|precedente|avant|d'?avant|reviens|retour|recule|le son d'?avant|celui d'?avant|reviens en arriere)$/.test(n)){aiActed=true;aiPlay(()=>{if(A().currentTime>3)A().currentTime=0;prev()});setTimeout(()=>cur&&aiSay(cur.title+'.'),1500);return}
+  if(/(recommence|depuis le debut|reprends? (du|au) debut|encore une fois)/.test(n)&&cur){aiActed=true;aiPlay(()=>{A().currentTime=0;A().play().catch(()=>{})});aiSay('Je le remets depuis le début.');return}
   if(/(en boucle|repete|repeter|en repeat)/.test(n)){repeat='one';modes();saveState();aiSay('Je le mets en boucle.');return}
   if(/(plus fort|monte|augmente|hausse)/.test(n)){if(bus&&ctx){aiDuckV=null;const g=bus.gain;g.setTargetAtTime(Math.min(2.6,g.value*1.3),ctx.currentTime,.1);aiSay('Plus fort.')}else aiSay('Utilise les boutons de volume de ton téléphone.');return}
   if(/(moins fort|baisse|diminue|doucement)/.test(n)&&!/(son|chanson|musique) (doux|calme)/.test(n)){if(bus&&ctx){aiDuckV=null;const g=bus.gain;g.setTargetAtTime(Math.max(.15,g.value*.7),ctx.currentTime,.1);aiSay('Moins fort.')}else aiSay('Utilise les boutons de volume de ton téléphone.');return}
@@ -1858,16 +1860,17 @@ function aiDo(raw){
   if(/^(son |mode )?8 ?d$|en 8 ?d|son 8 ?d|huit d/.test(n)){setFx('8d');aiSay('Son 8D. Mets tes écouteurs.');return}
   if(/mode concert|comme en concert|effet concert/.test(n)){setFx('concert');aiSay('Mode concert.');return}
   if(/(son normal|mode normal|enleve l'?effet|sans effet)/.test(n)){setFx('off');aiSay('Son normal.');return}
-  if(/(aleatoire|melange|shuffle|au hasard|n'?importe (quoi|quel)|surprends? moi|ce que tu veux|choisis pour moi|ce qui te plait)/.test(n)){aiPlayIds(tracks.map(t=>t.id),'Choisi par '+AI.name,undefined,true);setTimeout(()=>cur&&aiSay('Allez, '+cur.title+', de '+cur.artist+'.'),900);return}
+  if(/(aleatoire|melange|shuffle|au hasard|n'?importe (quoi|quel)|surprends? moi|ce que tu veux|choisis pour moi|ce qui te plait)/.test(n)){aiPlayIds(tracks.map(t=>t.id),'Choisi par '+AI.name,undefined,true);setTimeout(()=>cur&&aiSay('Allez, '+cur.title+', de '+cur.artist+'.'),1500);return}
   if(/(favori|like|j'?aime|prefere|coeur)/.test(n)&&/(mets|met|joue|lance|ecout|mes|son)/.test(n)){const ids=tracks.filter(t=>t.fav).map(t=>t.id);if(!ids.length){say('Tu n’as pas encore de titres likés.');return}aiPlayIds(ids,'Titres likés',undefined,true);aiSay('Tes titres likés.');return}
-  if(/(calme|chill|doux|douce|tranquille|dormir|detente|detendre|triste|relax|posey|pose|zen|lent)/.test(n)){aiPlayIds(aiMood('calm'),'Calme',undefined,true);aiSay(H>=22||H<5?'Un peu de calme pour la nuit.':'Je te mets quelque chose de calme.');return}
-  if(/(energie|sport|courir|course|motive|motivation|bouger|ambiance|fete|danser|danse|ca bouge|qui bouge|qui tape|lourd|banger|hype|muscu|salle)/.test(n)){aiPlayIds(aiMood('up'),'Énergie',undefined,true);aiSay('On monte en énergie.');return}
+  if(/(calme|chill|doux|douce|tranquille|dormir|detente|detendre|triste|relax|posey|pose|zen|lent)/.test(n)){aiPlayMood('chill');return}
+  if(/(energie|sport|courir|course|motive|motivation|bouger|ambiance|fete|danser|danse|ca bouge|qui bouge|qui tape|lourd|banger|hype|muscu|salle)/.test(n)){aiPlayMood('party');return}
   // « mets X »
   const mode=/(l'?album|album)/.test(n)?'album':/^(mets?|joue|lance|ecoute)? ?(du|de la|des|l'?artiste)\b/.test(n)?'artist':'';
   const q=aiStrip(n);
-  if(!q){if(cur&&A().paused){ramp(act,1,0);A().play().catch(()=>{});aiSay('C’est parti.')}else aiSay('Tu veux écouter quoi ?',()=>aiWake(true));return}
+  if(!q){if(cur&&A().paused){aiActed=true;aiPlay(()=>{ramp(act,1,0);A().play().catch(()=>{})});aiSay('C’est parti.')}else aiSay('Tu veux écouter quoi ?',()=>aiWake(true));return}
   const R=aiFind(q,mode),b=R[0];
-  if(!b||b.s<.4){aiSay('Je n’ai pas trouvé « '+q+' » dans tes sons. Redis-le autrement ?',()=>aiWake(true));return}
+  const verb=/^(mets?|mais|joue|lance|ecoute|ecouter|je veux|je voudrais|fais moi|envoie|balance|passe moi|play|remets?)\b/.test(n)||/(j'?ai envie|on ecoute|on met)/.test(n);
+  if(!b||b.s<.4||(!verb&&b.s<.72)){aiSay(verb?'Je n’ai pas trouvé « '+q+' » dans tes sons. Redis-le autrement ?':aiPick(['Je n’ai pas bien compris. Tu veux que je te mette un son selon ton humeur ?','Hmm, je n’ai pas saisi. Dis-moi plutôt comment tu te sens, et je choisis la musique.']),()=>aiWake(true));if(!verb){aiOfferFn=()=>aiPlayMood('happy');aiCtx={k:'offer',at:Date.now()}}return}
   const c2=R.find(x=>x!==b&&x.n!==b.n&&!(x.k==='a'&&b.k==='t'&&key(b.t.artist)===key(x.a))&&!(b.k==='a'&&x.k==='t'&&key(x.t.artist)===key(b.a)));
   if(b.s<.62&&c2&&b.s-c2.s<.05){aiSay('Tu veux dire '+b.n+', ou '+c2.n+' ?',()=>aiWake(true));aiChips([b.n,c2.n]);return}
   if(b.k==='t'){const t=b.t,same=tracks.filter(x=>key(x.artist)===key(t.artist)&&x.id!==t.id).map(x=>x.id).sort(()=>Math.random()-.5);
@@ -1875,6 +1878,107 @@ function aiDo(raw){
   if(b.k==='a'){const ids=tracks.filter(x=>key(x.artist)===key(b.a)).map(x=>x.id);aiPlayIds(ids,b.a,undefined,true);aiSay('Du '+b.a+', '+(ids.length>1?ids.length+' sons en aléatoire.':'c’est parti.'));return}
   if(b.k==='l'){const ids=tracks.filter(x=>x.album===b.al.id).sort((x,y)=>(x.no||99)-(y.no||99)).map(x=>x.id);aiPlayIds(ids,b.al.name,ids[0],false);aiSay('L’album '+b.al.name+'.');return}
 }
+/* --- le cerveau de l'assistant : discussion, humeur, goûts --- */
+let aiCtx={k:'',at:0},aiPausedMusic=false;
+const aiPick=a=>a[Math.floor(Math.random()*a.length)];
+// le micro ouvert coupe le moteur audio de l'iPhone : on ferme le micro AVANT de lancer la musique
+function aiPlay(fn){
+  aiPausedMusic=false;aiStopRec();aiAwake=0;aiUI();
+  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+  setTimeout(async()=>{try{if(ctx&&ctx.state!=='running')await ctx.resume()}catch(e){}
+    try{fn()}catch(e){}
+    setTimeout(async()=>{if(!cur)return;if(A().paused){try{ramp(act,1,0);await A().play()}catch(e){}}
+      if(ctx&&ctx.state!=='running'){try{await ctx.resume()}catch(e){}if(ctx.state!=='running')audioKick()}},1200)},380);
+}
+function aiResumeMusic(){if(cur&&A().paused)aiPlay(()=>{ramp(act,1,0);A().play().catch(()=>{})})}
+const MOODS={
+  happy:{lyr:['soleil','danse','fete','sourire','joie','vibe','ambiance','bouge','kiffe','happy','party','la vie est belle','vacances','plage','ete','champagne','celebr','heureux','bonheur','festival'],bpm:[98,200],say:['Ta bonne humeur, je la garde : voilà des sons qui vont avec.','Alors on reste dans la bonne vibe !','Super ! Je te mets des sons qui donnent le sourire.']},
+  sad:{lyr:['larme','pleur','seul','manque','perdu','souvenir','froid','adieu','blessure','solitude','sad','cry','tristesse','mal au','vide','regret','oublie'],bpm:[0,100],say:['Je suis là. Je te mets des sons qui comprennent ce que tu ressens.','D’accord, quelque chose de plus doux pour toi.']},
+  love:{lyr:['amour','je t aime','t aime','love','bebe','cherie','coeur','ma belle','habibi','hayati','baby','tes yeux','ensemble','mon ange','ma vie','romance'],bpm:[0,200],say:['Des sons qui parlent d’amour, rien que pour toi.','Mode romantique activé.']},
+  angry:{lyr:['rage','haine','guerre','sang','rue','balle','gang','tess','fight','money','oseille','rafale','vener','colere','street','bendo'],bpm:[112,200],say:['Ok, on lâche la pression. Des sons qui tapent fort.','Je te mets du lourd pour évacuer.']},
+  chill:{lyr:['nuit','lune','reve','calme','doucement','sommeil','pluie','mer','ciel','etoile','tranquille','lent','paix'],bpm:[0,98],say:['Un peu de calme, ça va te faire du bien.','Je te mets des sons tout doux.']},
+  party:{lyr:['danse','bouge','fete','club','ambiance','party','shake','dance','soiree','boite','turn up','bounce','hype'],bpm:[112,200],say:['On monte le son, place à l’énergie !','Allez, ça va bouger !']}
+};
+const MOODW=[
+  ['sad',/(triste|pas bien|pas la forme|deprim|\bseule?\b|coeur brise|chagrin|pleur|cafard|pas le moral|\bdeg\b|degoute|mal dans|nostalg|melancol|blues)/],
+  ['angry',/(enerve|en colere|colere|\brage\b|vener|saoul|j'?en ai marre|la haine|agace)/],
+  ['love',/(amoureu|amour|love|ma cherie|mon coeur|crush|romanti|en couple|ma meuf|mon mec|bebe|saint valentin)/],
+  ['party',/(fete|soiree|danser|danse|ambiance|bouger|ca bouge|sport|muscu|salle|courir|course|energie|banger|qui tape|lourd|hype|motiv)/],
+  ['chill',/(fatigu|creve|dormir|sommeil|chill|tranquille|detente|detendre|relax|calme|\bposey?\b|\bzen\b|\blire\b|revis|travaill|concentr|doux|douce|apaise)/],
+  ['happy',/(heureu|content|joie|joyeu|bonne humeur|la patate|la peche|de ouf|trop bien|au top|kiffe|happy|sourire|en forme|bien dans|\bgaie?\b|genial|la joie)/]
+];
+const aiMoodOf=n=>{for(const[m,r]of MOODW)if(r.test(n))return m;return ''};
+function aiMoodIds(m){
+  const M=MOODS[m];
+  const sc=tracks.map(t=>{let s=0;const ly=' '+aiN((t.lyrics||'').slice(0,4000)+' '+(t.title||''))+' ';
+      for(const w of M.lyr){const c=ly.split(w).length-1;if(c)s+=Math.min(c,3)*.7}
+      if(t.bpm){if(t.bpm>=M.bpm[0]&&t.bpm<=M.bpm[1])s+=2;else s-=1.5}
+      if(t.fav)s+=.5;s+=Math.min(t.plays||0,20)/25;s+=Math.random()*.9;return{t,s}}).sort((a,b)=>b.s-a.s);
+  return sc.slice(0,Math.max(5,Math.ceil(tracks.length*.35))).map(x=>x.t.id);
+}
+function aiPlayMood(m,intro){
+  const ids=aiMoodIds(m);if(!ids.length){aiSay('Ajoute d’abord des sons, et je m’occupe du reste.');return}
+  aiActed=true;aiPlay(()=>{const k=reg(ids,({happy:'Bonne humeur',sad:'Pour toi',love:'Amour',angry:'Ça tape',chill:'Calme',party:'Énergie'})[m]);shuffle=true;startCtx(k,ids[0],true)});
+  aiSay((intro?intro+' ':'')+aiPick(MOODS[m].say));
+}
+function aiTaste(){
+  const art={};for(const t of tracks){if(!t.artist)continue;art[t.artist]=(art[t.artist]||0)+(t.plays||0)+(t.fav?3:0)}
+  const ta=Object.entries(art).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,3).map(x=>x[0]);
+  const tt=tracks.slice().sort((a,b)=>((b.plays||0)+(b.fav?2:0))-((a.plays||0)+(a.fav?2:0)))[0];
+  return{ta,tt:tt&&((tt.plays||0)>0||tt.fav)?tt:null};
+}
+function aiOffer(text,fn){aiCtx={k:'offer',at:Date.now(),fn};aiSay(text,()=>aiWake(true))}
+function aiAsk(text,k){aiCtx={k,at:Date.now()};aiSay(text,()=>aiWake(true))}
+let aiActed=false;
+const AI_YES=/^(oui|ouais|ouai|wi|ok|okay|vas y|go|grave|carrement|d'?accord|bien sur|yes|yep|volontiers|mets le|mets la|mets les|allez|avec plaisir|pourquoi pas|evidemment|exactement|c'?est ca|voila|bien vu|ah oui|euh oui)\b/;
+const AI_NO=/^(non|nan|pas maintenant|laisse|c'?est bon|non merci|nope|pas besoin|plus tard|ca va aller|oublie)\b/;
+function aiDo(raw){
+  aiActed=false;
+  let n=aiN(raw).replace(AI_CMD,'').trim();
+  if(!n){aiWake(false);return}
+  const recent=Date.now()-aiCtx.at<30000,k=recent?aiCtx.k:'';aiCtx={k:'',at:0};
+  const H=new Date().getHours();
+  // réponses à une question de Salam
+  if(k==='offer'){if(AI_YES.test(n)){const f=aiCtx.fn||aiOfferFn;aiOfferFn=null;if(f){f();return}}else if(AI_NO.test(n)){aiOfferFn=null;aiSay(aiPick(['D’accord, je reste là si tu as besoin.','Pas de souci.','Ok, dis-moi quand tu veux.']));return}}
+  if(k==='cava'){
+    if(/(et toi|toi ca va|et vous)/.test(n)&&!/(pas|bof|mal)/.test(n)&&n.split(' ').length<=3){aiAsk('Moi ça va toujours quand il y a de la musique ! Et toi, ça va vraiment ?','cava');return}
+    const m=aiMoodOf(n),neg=/(pas (trop|bien|top|ouf|terrible|fou|la forme)|bof|mal|nul|moyen|bad|hmm)/.test(n),pos=!neg&&/(ca va|bien|nickel|tranquille|tranquillou|super|top|genial|la forme|hamd|el hamd|labas|labass|ca roule|parfait|cool|en forme|impeccable|de ouf|heureu|content|trop bien)/.test(n);
+    if(neg||m==='sad'||m==='angry'){aiOfferFn=()=>aiPlayMood(m==='angry'?'angry':'chill','Ok.');aiOffer(m==='angry'?'Je sens que t’es tendu. Tu veux un son qui tape fort pour évacuer ?':'Oh… je suis là pour toi. Tu veux que je te mette quelque chose de doux pour te remonter le moral ?',null);return}
+    if(pos||m==='happy'){aiOfferFn=()=>aiPlayMood('happy');aiOffer(aiPick(['Hamdoulah, ça fait plaisir ! Tu veux un son qui va avec ta bonne humeur ?','Trop bien ! Je te mets un son qui garde cette énergie ?']),null);return}
+  }
+  // humeur + « ça va » dans la même phrase : « salut Salam ça va »
+  const greet=/^(salut|bonjour|bonsoir|coucou|hello|wesh|yo|cc|slt|hey|re|bjr|salam|salem)\b/.test(n);
+  if(/^(alaykoum|alikoum|aleykoum|alaykum|alikom|aleikoum|alaikoum|aalikoum|3alikoum)\b/.test(n)){aiAsk('Wa alaykoum salam ! Ça va ?','cava');return}
+  if(/(ca va|comment (tu vas|ca va|vas tu)|tu vas bien|la forme|quoi de neuf|bien ou quoi|bien ou bien|labas|labass|cv)\b/.test(n)&&n.split(' ').length<=7&&!/(mets|joue|lance)/.test(n)){
+    aiAsk(aiPick(['Ça va bien, merci ! Et toi, ça va ?','Tranquille, et toi ? Ça va ?','Hamdoulah ça va ! Et toi ?']),'cava');return}
+  if(greet&&n.split(' ').length<=3){aiAsk((H<5||H>=22?'Salut ! Encore debout à cette heure-là ? Ça va ?':H<18?'Salut ! Ça va ?':'Bonsoir ! Ça va ?'),'cava');return}
+  // goûts, conseils
+  if(/(qu'?est ce que j'?aime|ce que j'?aime|tu penses que j'?aime|tu crois que j'?aime|mes gouts|mon style|tu me connais|mon artiste prefere|ma musique prefere|mon son prefere|ma chanson prefere|j'?ecoute (quoi|le plus)|ce que j'?ecoute le plus|qu'?est ce que j'?ecoute)/.test(n)){
+    const{ta,tt}=aiTaste();
+    if(!ta.length&&!tt){aiSay('Je ne te connais pas encore assez. Écoute quelques sons et like ceux que tu kiffes, et je saurai te dire.');return}
+    let s=ta.length?'Je pense que t’es fan de '+(ta.length>1?ta.slice(0,-1).join(', ')+' et '+ta[ta.length-1]:ta[0])+'.':'';
+    if(tt){s+=' Ton son préféré, je dirais '+tt.title+', de '+tt.artist+'. Je te le mets ?';aiOfferFn=()=>{aiActed=true;aiPlay(()=>{const ids=[tt.id,...tracks.filter(x=>x.id!==tt.id&&x.artist===tt.artist).map(x=>x.id)];startCtx(reg(ids,tt.artist),tt.id,false)});aiSay('C’est parti.')};aiOffer(s,null);return}
+    aiSay(s);return}
+  if(/(propose|recommande|conseille|surprends|un son que j'?ai (pas|jamais)|decouvr|tu me conseilles|tu me mets quoi|tu proposes quoi|choisis pour moi|qu'?est ce qu'?on ecoute|on ecoute quoi|je sais pas quoi ecouter|mets moi un truc|un bon son)/.test(n)&&!aiMoodOf(n)){
+    const pool=tracks.filter(x=>!cur||x.id!==cur.id).filter(x=>!phist.slice(-10).includes(x.id)).sort((a,b)=>((a.plays||0)-(b.plays||0))||((a.lastPlayed||0)-(b.lastPlayed||0)));const t=aiPick(pool.slice(0,Math.max(3,Math.ceil(pool.length*.25))));
+    if(!t){aiSay('Ajoute d’abord des sons, et je te ferai découvrir des pépites.');return}
+    aiActed=true;aiPlay(()=>{const ids=[t.id,...tracks.filter(x=>x.id!==t.id).map(x=>x.id).sort(()=>Math.random()-.5)];startCtx(reg(ids,'Conseillé par '+AI.name),t.id,false)});
+    aiSay(((t.plays||0)===0?'Tu ne l’as jamais écouté : ':'Tu ne l’écoutes presque jamais : ')+t.title+', de '+t.artist+'. Dis-moi si tu kiffes.');return}
+  // humeur
+  {const m=aiMoodOf(n),feel=/(je suis|je me sens|j'?suis|chui|jsuis|je me sens|j'?ai envie|je veux|mets|un son|une musique|des sons|quelque chose|un truc|pour|mood|humeur|ambiance)/.test(n);
+    const strong=aiFind(aiStrip(n),'')[0];
+    if(m&&feel&&!(strong&&strong.s>=.8)){aiPlayMood(m,m==='sad'?'Courage.':m==='happy'?'J’adore ça.':'');return}}
+  // petites questions
+  if(/(quelle heure|il est quelle heure|l'?heure)/.test(n)){const d=new Date();aiSay('Il est '+d.getHours()+' heures '+(d.getMinutes()?d.getMinutes():'pile')+'.');return}
+  if(/(on est quel jour|quel jour|la date)/.test(n)){aiSay('On est '+new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})+'.');return}
+  if(/(blague|fais moi rire|un truc drole)/.test(n)){aiSay(aiPick(['Pourquoi les musiciens n’ont jamais froid ? Parce qu’ils ont plein de tubes !','Que dit une note de musique quand elle est fatiguée ? Je suis à bout de souffle… enfin, de soupir !','Pourquoi le DJ ne va jamais à la plage ? Parce qu’il a peur des vagues de basses !']));return}
+  if(/(tu m'?aimes|t'?es mon pote|on est amis|t'?es mon ami)/.test(n)){aiSay('Bien sûr ! On partage la même musique, c’est la plus belle amitié.');return}
+  if(/(qui t'?a (cree|fait|invente)|d'?ou tu viens|t'?es quoi)/.test(n)){aiSay('Je suis né dans ROUBA, pour t’accompagner en musique.');return}
+  if(/(bonne nuit|je vais dormir|je dors)/.test(n)){aiOfferFn=()=>{sleepMin=30;sleepAt=Date.now()+30*60000;modes();aiPlayMood('chill','Bonne nuit.')};aiOffer('Bonne nuit ! Tu veux que je te mette des sons doux qui s’arrêtent dans 30 minutes ?',null);return}
+  if(/^(et toi|toi)$/.test(n)){aiSay('Moi ? Je suis toujours de bonne humeur quand tu mets du son !');return}
+  aiCmd(raw);
+}
+let aiOfferFn=null;
 /* --- interface : la bulle flottante --- */
 function aiPush(who,t){aiLog.push({who,t,at:Date.now()});if(aiLog.length>60)aiLog.shift();const L=$('#ailog');if(L)aiLogDraw()}
 function aiBubble(t,who,live){const b=$('#aibub');if(!b)return;clearTimeout(aiBubble.t);if(!t){b.classList.remove('show');return}b.textContent=t;b.className='aibub show '+(who||'');aiBubble.t=setTimeout(()=>b.classList.remove('show'),live?2500:4200)}
@@ -1930,6 +2034,12 @@ function aiSetup(){
 }
 try{if('speechSynthesis' in window)speechSynthesis.onvoiceschanged=()=>{}}catch(e){}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){aiStopRec();aiAwake=0}else if(aiOn)setTimeout(aiListen,400)});
+// la musique démarre (bouton, écran verrouillé…) : micro fermé tout de suite, et le son revient
+els.forEach(e=>e.addEventListener('play',()=>{if(aiRec){aiStopRec();setTimeout(()=>{try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(x){}if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{});else audioKick()},250)}}));
+setInterval(()=>{
+  if(aiPausedMusic&&!aiAwake&&!aiSpeaking&&!(Date.now()-aiCtx.at<30000&&aiCtx.k)){aiResumeMusic()}
+  if(aiOn&&!aiRec&&!aiSpeaking&&!document.hidden&&(!cur||A().paused))aiListen();
+},700);
 // au démarrage : la bulle revient ; l'écoute se rallume au premier toucher (l'iPhone exige un geste)
 setTimeout(()=>{aiUI();if(AI.on&&AI.name){const go=()=>{document.removeEventListener('pointerdown',go,true);if(AI.on&&!aiOn){aiOn=true;aiUI();aiListen()}};document.addEventListener('pointerdown',go,true)}},500);
 
@@ -2034,7 +2144,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 46</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 47</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
