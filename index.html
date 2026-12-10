@@ -691,6 +691,8 @@ input,textarea,select{font-size:16px}
 @keyframes aiTap{50%{transform:scale(1.15)}}
 .aidg{font-size:11px;opacity:.6;margin:10px 0 0;line-height:1.4}
 body.nomini #aiorb{bottom:calc(86px + env(safe-area-inset-bottom))}
+.sheet,.box{overscroll-behavior:contain}.box{-webkit-overflow-scrolling:touch}
+body.lock{position:fixed;left:0;right:0;overflow:hidden}
 </style></head><body><div id="splash" class="v3" aria-hidden="true"><canvas id="spc"></canvas><svg class="sr" viewBox="0 0 256 256"><defs><linearGradient id="spg3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbefff"/><stop offset="1" stop-color="#c28bff"/></linearGradient></defs><g transform="translate(128 131) skewX(-10) translate(-128 -131)"><path d="M90 190V72h41a33 33 0 0 1 0 66h-41M131 138l45 52" fill="none" stroke="url(#spg3)" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/></g></svg><div class="wm"><b>rouba</b><small>ta musique, autrement</small></div></div>
 <div id="bg"><div class="bt"><div class="m m1"></div><div class="m m2"></div><div class="m m3"></div></div><div id="bgi"></div></div>
 
@@ -2152,6 +2154,14 @@ setInterval(()=>{
 
 /* ---------- feuilles ---------- */
 let sheetCtx={};
+let lockY=0;
+function bodyLock(on){const b=document.body;if(on===b.classList.contains('lock'))return;
+  if(on){lockY=scrollY;b.style.top=-lockY+'px';b.classList.add('lock')}else{b.classList.remove('lock');b.style.top='';scrollTo(0,lockY)}}
+// fenêtre ouverte : le doigt fait défiler la fenêtre, jamais la page derrière
+document.addEventListener('touchmove',e=>{if(!$('#sheet').classList.contains('open'))return;
+  for(let el=e.target;el&&el.id!=='sheet';el=el.parentElement){const o=getComputedStyle(el).overflowY;if((o==='auto'||o==='scroll')&&el.scrollHeight>el.clientHeight+1)return}
+  if(e.cancelable)e.preventDefault()},{passive:false});
+new MutationObserver(()=>bodyLock($('#sheet').classList.contains('open'))).observe($('#sheet'),{attributes:true,attributeFilter:['class']});
 function openSheet(html,c={}){sheetCtx=c;$('#box').innerHTML=html;$('#sheet').classList.add('open');const f=$('#box input:not([type=file]):not([type=checkbox]),#box textarea');if(f&&!c.nofocus)setTimeout(()=>f.focus(),50)}
 function closeSheet(){$('#sheet').classList.remove('open');sheetCtx={}}
 const mi=(act,icn,txt,extra='',cls='')=>`<button class="mi ${cls}" data-act="${act}" ${extra}>${ic(icn)}${txt}</button>`;
@@ -2243,7 +2253,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 54</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 55</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
