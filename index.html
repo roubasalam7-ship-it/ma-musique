@@ -1784,7 +1784,8 @@ function aiListen(){
   r.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){const res=e.results[i];const alts=[...res].map(a=>a.transcript);
       if(!res.isFinal){const n=aiN(alts[0]);if(!aiAwake&&aiFindName(n)!==-1){aiWake(true)}if(aiAwake)aiBubble(alts[0],'me',true);continue}
       aiFails=0;aiHeard(alts)}};
-  r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'||e.error==='audio-capture'){aiOn=false;AI.on=false;aiSave();aiUI();aiStopRec();
+  r.onerror=e=>{if(e.error==='service-not-allowed'&&AI.noSR!==1){AI.noSR=1;aiOn=false;AI.on=false;aiSave();aiUI();aiStopRec();aiSay('Sur iPhone, je ne peux pas écouter tout seul dans l’appli. Appuie sur ma bulle, puis sur le micro du clavier, et parle-moi.');setTimeout(()=>aiSheet(true),400);return}
+    if(e.error==='not-allowed'||e.error==='service-not-allowed'||e.error==='audio-capture'){aiOn=false;AI.on=false;aiSave();aiUI();aiStopRec();
       aiSay(e.error==='service-not-allowed'?'La dictée de l’iPhone est bloquée pour moi. Active la dictée dans Réglages, Général, Clavier. En attendant, écris-moi ou utilise le micro du clavier.':e.error==='audio-capture'?'Le micro est déjà pris par une autre app. Ferme-la puis rallume-moi.':'Je n’ai pas accès au micro. Autorise le micro dans Réglages, Apps, Safari, puis rallume-moi.');
       setTimeout(()=>aiSheet(true),400);return}
     if(e.error!=='no-speech'&&e.error!=='aborted')aiFails++};
@@ -1893,6 +1894,7 @@ function aiUI(){
 function aiStart(){
   if(!AI.name){aiSetup();return}
   unlock();
+  if(AI.noSR===1){aiSheet(true);return} // l'iPhone bloque l'écoute : on ouvre direct le clavier (touche micro)
   if(!aiSR){aiOn=false;aiUI();aiSay('Sur ce téléphone, je ne peux pas écouter en continu. Appuie sur la bulle, puis sur le micro du clavier pour me parler.');aiSheet(true);return}
   aiOn=true;AI.on=true;aiSave();aiUI();aiFails=0;aiListen();
   aiSay('Je t’écoute. Dis « '+AI.name+' » puis ce que tu veux.');
@@ -1901,14 +1903,15 @@ function aiStop(){aiOn=false;AI.on=false;aiSave();aiAwake=0;aiStopRec();aiDuck(f
 function aiLogDraw(){const L=$('#ailog');if(!L)return;L.innerHTML=aiLog.length?aiLog.map(m=>`<p class="${m.who}">${esc(m.t)}</p>`).join(''):`<p class="bot">Dis « ${esc(AI.name)}, mets Dame de Paris » ou écris-moi ici.</p>`;L.scrollTop=1e6}
 function aiSheet(kb){
   if(!AI.name){aiSetup();return}
-  openSheet(`<div class="aish"><div class="aihd"><div class="aiav${aiOn?' on':''}">${esc(AI.name.slice(0,1).toUpperCase())}</div><div><b>${esc(AI.name)}</b><small>${aiOn?'T’écoute quand l’appli est ouverte':'En pause'}</small></div>
-    <button class="btn" id="aitog">${aiOn?'Arrêter l’écoute':'Écouter'}</button></div>
+  openSheet(`<div class="aish"><div class="aihd"><div class="aiav${aiOn?' on':''}">${esc(AI.name.slice(0,1).toUpperCase())}</div><div><b>${esc(AI.name)}</b><small>${AI.noSR===1?'Parle-moi avec le micro du clavier':aiOn?'T’écoute quand l’appli est ouverte':'En pause'}</small></div>
+    ${AI.noSR===1?'':`<button class="btn" id="aitog">${aiOn?'Arrêter l’écoute':'Écouter'}</button>`}</div>
     <div class="ailog" id="ailog"></div>
-    <form class="aiin" id="aiform"><input id="aitxt" placeholder="Écris ou dicte : mets Dame de Paris…" autocomplete="off" enterkeyhint="send"><button class="rb acc" aria-label="Envoyer">${ic('next','c')}</button></form>
+    <form class="aiin" id="aiform"><input id="aitxt" placeholder="${AI.noSR===1?'Touche 🎤 du clavier et parle…':'Écris ou dicte : mets Dame de Paris…'}" autocomplete="off" enterkeyhint="send"><button class="rb acc" aria-label="Envoyer">${ic('next','c')}</button></form>
     <div class="aichips">${['Mets un son au hasard','Un son calme','C’est quoi ce son ?','Suivant','Arrête dans 30 minutes'].map(x=>`<button class="aich">${x}</button>`).join('')}</div>
     <div class="aibtns" style="margin-top:10px"><button class="btn" id="airen">Changer son nom ou sa voix</button><button class="btn" id="aimute">${AI.mute?'Voix : coupée':'Voix : activée'}</button></div></div>`,{nofocus:!kb});
   aiLogDraw();
-  $('#aitog').onclick=()=>{aiOn?aiStop():aiStart();aiSheet()};
+  if($('#aitog'))$('#aitog').onclick=()=>{aiOn?aiStop():aiStart();aiSheet()};
+  {const ti=$('#aitxt');let dt=0;ti.addEventListener('input',()=>{clearTimeout(dt);if(AI.noSR===1)dt=setTimeout(()=>{if(ti.value.trim().split(' ').length>=2)$('#aiform').requestSubmit()},1600)})}
   $('#aiform').onsubmit=e=>{e.preventDefault();const v=$('#aitxt').value.trim();if(!v)return;$('#aitxt').value='';aiPush('me',v);const n=aiN(v),f=aiFindName(n);aiDo(f!==-1?n.split(' ').slice(f.end).join(' '):v)};
   $$('#box .aichips .aich').forEach(x=>x.onclick=()=>{aiPush('me',x.textContent);aiDo(x.textContent)});
   $('#airen').onclick=()=>aiSetup();
@@ -2030,7 +2033,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 44</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 45</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
