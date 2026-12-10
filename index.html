@@ -670,7 +670,9 @@ input,textarea,select{font-size:16px}
 .aibub.me{background:#ffffff1f;font-style:italic;color:#eedcff}
 .aibub.chips{pointer-events:auto;display:flex;flex-direction:column;gap:6px}
 .aich{padding:8px 12px;border-radius:999px;background:#ffffff14;border:1px solid #d9a2ff40;color:#fff;font-size:13px;text-align:left}
-.aish{width:100%}
+.aish{width:100%;position:relative}
+.aix{position:absolute;top:-4px;right:-4px;width:40px;height:40px;border-radius:50%;background:#ffffff14;color:#fff;font-size:16px;display:grid;place-items:center;z-index:2}
+.aihd{padding-right:40px}
 .aihd{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;margin-bottom:12px}
 .aihd b{display:block;font-size:18px}.aihd small{opacity:.65;font-size:12px}
 .aiav{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:20px;color:#fff;background:radial-gradient(circle at 35% 30%,#f3d6ff,#b05cf0 45%,#4a1a85)}
@@ -685,7 +687,7 @@ input,textarea,select{font-size:16px}
 .aibtns{display:flex;flex-wrap:wrap;gap:8px}.aibtns .btn{min-height:40px}
 .aifl{display:block;margin-top:12px;font-size:13px;opacity:.9}
 .aifl input,.aifl select{display:block;width:100%;margin-top:6px;min-height:46px;border-radius:12px;padding:0 14px;background:#ffffff10;border:1px solid var(--line);color:inherit;font-size:16px}
-#aiorb.tap .aio{opacity:1;animation:aiTap 1s ease-in-out infinite;background:radial-gradient(circle at 35% 30%,#fff,#ff9be0 40%,#c2339a)}
+#aiorb.tap .aio{opacity:1;animation:aiTap 1.4s ease-in-out infinite;background:radial-gradient(circle at 35% 30%,#f3d6ff,#b05cf0 45%,#4a1a85);box-shadow:0 0 0 5px #c06bff40,0 8px 26px #7a2fd088}
 @keyframes aiTap{50%{transform:scale(1.15)}}
 .aidg{font-size:11px;opacity:.6;margin:10px 0 0;line-height:1.4}
 </style></head><body><div id="splash" class="v3" aria-hidden="true"><canvas id="spc"></canvas><svg class="sr" viewBox="0 0 256 256"><defs><linearGradient id="spg3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbefff"/><stop offset="1" stop-color="#c28bff"/></linearGradient></defs><g transform="translate(128 131) skewX(-10) translate(-128 -131)"><path d="M90 190V72h41a33 33 0 0 1 0 66h-41M131 138l45 52" fill="none" stroke="url(#spg3)" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/></g></svg><div class="wm"><b>rouba</b><small>ta musique, autrement</small></div></div>
@@ -1456,13 +1458,19 @@ let run=Object.assign({on:false,cad:0,target:165,auto:true,adapt:true,played:[]}
 const A=()=>els[act];
 const SIL='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
 try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
-let unlocked=false;
-function unlock(){
-  if(!set.simple){ensureCtx();wakeAudio()}
-  if(unlocked)return;unlocked=true;
-  els.forEach(e=>{if(!e.getAttribute('src')){e.src=SIL;const p=e.play();if(p)p.then(()=>{if(e.getAttribute('src')===SIL)e.pause()}).catch(()=>{})}});
+let unlocked=false,blessing=0;const blessed=[false,false];
+// l'iPhone n'autorise un lecteur à jouer « tout seul » (voix de Salam, enchaînement…) qu'après l'avoir lancé une fois pendant un vrai toucher
+function bless(){ // pendant le toucher : play() puis pause() tout de suite, en muet → l'iPhone retient que ce lecteur a le droit de jouer
+  els.forEach((e,i)=>{if(blessed[i]||!e.paused)return;const src=e.getAttribute('src'),m=e.muted;if(!src)e.src=SIL;
+    blessing++;e.muted=true;try{const p=e.play();if(p&&p.catch)p.catch(()=>{})}catch(x){}try{e.pause()}catch(x){}e.muted=m;blessed[i]=true;setTimeout(()=>blessing--,80)});
 }
-['pointerdown','touchend','keydown'].forEach(ev=>document.addEventListener(ev,unlock,{capture:true,passive:true}));
+function unlock(e){
+  if(!set.simple){ensureCtx();wakeAudio()}
+  // les boutons qui lancent la musique débloquent déjà le lecteur eux-mêmes : on n'y touche pas
+  if(e&&(e.type==='touchend'||e.type==='click')&&(blessed.includes(false))){const t=e.target;if(!(t&&t.closest&&t.closest('button:not(.aio),[data-act],[data-play],input,select,textarea,a,.row,.cv,.mini,#pl')))bless()}
+  if(unlocked)return;unlocked=true;
+}
+['pointerdown','touchend','click','keydown'].forEach(ev=>document.addEventListener(ev,unlock,{capture:true,passive:true}));
 function ensureCtx(){
   if(ctx||set.simple)return;
   try{ctx=new(window.AudioContext||window.webkitAudioContext)();bus=ctx.createGain();comp=ctx.createDynamicsCompressor();ana=ctx.createAnalyser();ana.fftSize=256;ana.smoothingTimeConstant=.8;fbuf=new Uint8Array(ana.frequencyBinCount);
@@ -1702,9 +1710,9 @@ els.forEach((el,i)=>{
     if(set.xf==='dj'&&!set.simple&&!xfading&&repeat!=='one'&&d>60&&d-t<=DJLEAD&&!el.paused){const n=nextIndex(true);if(n>=0){xfading=true;djMix(n)}}
     if(set.xf&&set.xf!=='dj'&&!set.simple&&!xfading&&repeat!=='one'&&d>set.xf*3&&d-t<=set.xf&&!el.paused){const n=nextIndex(true);if(n>=0){xfading=true;qi=n;playTrack(queue[n],{fade:set.xf})}}
   });
-  el.addEventListener('play',()=>{if(i===act&&!sil()){playState();msPos()}});
+  el.addEventListener('play',()=>{if(blessing)return;if(i===act&&!sil()){playState();msPos()}});
   el.addEventListener('playing',()=>{if(i===act&&!sil())msPos()});
-  el.addEventListener('pause',()=>{if(i===act&&!sil()){playState();saveState();msPos()}});
+  el.addEventListener('pause',()=>{if(blessing)return;if(i===act&&!sil()){playState();saveState();msPos()}});
   ['seeked','durationchange','ratechange','loadedmetadata'].forEach(ev=>el.addEventListener(ev,()=>{if(i===act&&!sil())msPos()}));
   el.addEventListener('ended',()=>{if(i===act&&!sil())next(true)});
   el.addEventListener('error',async()=>{
@@ -1897,7 +1905,7 @@ async function aiPlay(fn){
   try{if(ctx&&ctx.state!=='running')await ctx.resume()}catch(e){}
   try{fn()}catch(e){}
   await new Promise(z=>setTimeout(z,1100));if(!cur)return;
-  let err='';if(A().paused){try{ramp(act,1,0);await A().play()}catch(e){err=e&&e.name||'?'}}
+  let err='';if(A().paused){try{ramp(act,1,0);await A().play()}catch(e){err=e&&e.name||'?';if(err==='NotAllowedError')blessed[act]=false}}
   if(ctx)await audioKick(); // comme quand on quitte et revient dans l'appli
   const id0=cur.id,el0=A(),t0=el0.currentTime;await new Promise(z=>setTimeout(z,1500));
   if(!cur||cur.id!==id0||A()!==el0)return; // un autre son a été lancé entre-temps
@@ -2028,14 +2036,14 @@ function aiStop(){aiOn=false;AI.on=false;aiSave();aiAwake=0;aiStopRec();aiDuck(f
 function aiLogDraw(){const L=$('#ailog');if(!L)return;L.innerHTML=aiLog.length?aiLog.map(m=>`<p class="${m.who}">${esc(m.t)}</p>`).join(''):`<p class="bot">Dis « ${esc(AI.name)}, mets Dame de Paris » ou écris-moi ici.</p>`;L.scrollTop=1e6}
 function aiSheet(kb){
   if(!AI.name){aiSetup();return}
-  openSheet(`<div class="aish"><div class="aihd"><div class="aiav${aiOn?' on':''}">${esc(AI.name.slice(0,1).toUpperCase())}</div><div><b>${esc(AI.name)}</b><small>${AI.noSR===1?'Parle-moi avec le micro du clavier':aiOn?'T’écoute quand l’appli est ouverte':'En pause'}</small></div>
+  openSheet(`<div class="aish"><button class="aix" aria-label="Fermer">✕</button><div class="aihd"><div class="aiav${aiOn?' on':''}">${esc(AI.name.slice(0,1).toUpperCase())}</div><div><b>${esc(AI.name)}</b><small>${AI.noSR===1?'Parle-moi avec le micro du clavier':aiOn?'T’écoute quand l’appli est ouverte':'En pause'}</small></div>
     ${AI.noSR===1?'<button class="btn" id="airetry">Réessayer le mains libres</button>':`<button class="btn" id="aitog">${aiOn?'Arrêter l’écoute':'Écouter'}</button>`}</div>
     <div class="ailog" id="ailog"></div>
     <form class="aiin" id="aiform"><input id="aitxt" placeholder="${AI.noSR===1?'Touche 🎤 du clavier et parle…':'Écris ou dicte : mets Dame de Paris…'}" autocomplete="off" enterkeyhint="send"><button class="rb acc" aria-label="Envoyer">${ic('next','c')}</button></form>
     <div class="aichips">${['Mets un son au hasard','Un son calme','C’est quoi ce son ?','Suivant','Arrête dans 30 minutes'].map(x=>`<button class="aich">${x}</button>`).join('')}</div>
     ${AI.dbg?`<p class="aidg">Dernier lancement à ${esc(AI.dbg.at)} : ${AI.dbg.ok?'✅ son OK':'❌ pas de son'} · lecture ${AI.dbg.paused?'arrêtée':'en cours'} · avance ${AI.dbg.avance}s · moteur ${esc(AI.dbg.moteur)} · signal ${AI.dbg.son?'oui':'non'}${AI.dbg.err?' · erreur '+esc(AI.dbg.err):''} · ${esc(AI.dbg.session)}${AI.dbg.compat?' · compatible':''}</p>`:''}
     <div class="aibtns" style="margin-top:10px"><button class="btn" id="airen">Changer son nom ou sa voix</button><button class="btn" id="aimute">${AI.mute?'Voix : coupée':'Voix : activée'}</button></div></div>`,{nofocus:!kb});
-  aiLogDraw();
+  aiLogDraw();$('#box .aix').onclick=closeSheet;
   if($('#airetry'))$('#airetry').onclick=()=>{AI.noSR=0;aiSave();closeSheet();aiStart()};
   if($('#aitog'))$('#aitog').onclick=()=>{aiOn?aiStop():aiStart();aiSheet()};
   {const ti=$('#aitxt');let dt=0;ti.addEventListener('input',()=>{clearTimeout(dt);if(AI.noSR===1)dt=setTimeout(()=>{if(ti.value.trim().split(' ').length>=2)$('#aiform').requestSubmit()},1600)})}
@@ -2046,18 +2054,19 @@ function aiSheet(kb){
 }
 function aiSetup(){
   const vs=aiVoices();
-  openSheet(`<div class="aish"><h3>Ton assistant</h3><p class="a">Donne-lui un nom. Ensuite, appelle-le par son nom et dis ce que tu veux : « ${esc(AI.name||'Salam')}, mets Dame de Paris ».</p>
+  openSheet(`<div class="aish"><button class="aix" aria-label="Fermer">✕</button><h3>Ton assistant</h3><p class="a">Donne-lui un nom. Ensuite, appelle-le par son nom et dis ce que tu veux : « ${esc(AI.name||'Salam')}, mets Dame de Paris ».</p>
     <label class="aifl">Son nom<input id="ainm" value="${esc(AI.name||'')}" placeholder="Ex : Salam" maxlength="20" autocomplete="off"></label>
     ${vs.length?`<label class="aifl">Sa voix<select id="aivo">${vs.map(v=>`<option${v.name===AI.voice?' selected':''}>${esc(v.name)}</option>`).join('')}</select></label>`:''}
     <div class="aibtns" style="margin-top:12px">${vs.length?'<button class="btn" id="aitest">Écouter sa voix</button>':''}<button class="btn pri" id="aiok">C’est parti</button></div>
     <p class="a" style="margin-top:12px;font-size:12px;opacity:.7">Il écoute seulement quand ROUBA est ouverte à l’écran. Rien n’est enregistré ni envoyé : seule la dictée de l’iPhone transforme ta voix en texte.</p></div>`);
+  $('#box .aix').onclick=closeSheet;
   const t=$('#aitest');if(t)t.onclick=()=>{AI.voice=$('#aivo').value;const nm=$('#ainm').value.trim()||'Salam';try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance('Salut, moi c’est '+nm+'.');u.lang='fr-FR';const v=aiVoices().find(v=>v.name===AI.voice);if(v)u.voice=v;speechSynthesis.speak(u)}catch(e){}};
   $('#aiok').onclick=()=>{const nm=$('#ainm').value.trim().replace(/[<>]/g,'');if(nm.length<2){toast('Donne-lui un nom (2 lettres minimum)');return}AI.name=nm;const vo=$('#aivo');if(vo)AI.voice=vo.value;aiSave();closeSheet();aiUI();aiStart()};
 }
 try{if('speechSynthesis' in window)speechSynthesis.onvoiceschanged=()=>{}}catch(e){}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){aiStopRec();aiAwake=0}else if(aiOn)setTimeout(aiListen,400)});
 // la musique démarre (bouton, écran verrouillé…) : micro fermé tout de suite, et le son revient
-els.forEach(e=>e.addEventListener('play',()=>{if(aiRec){aiStopRec();setTimeout(()=>{try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(x){}if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{});else audioKick()},250)}}));
+els.forEach(e=>e.addEventListener('play',()=>{if(blessing)return;if(aiRec){aiStopRec();setTimeout(()=>{try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(x){}if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{});else audioKick()},250)}}));
 setInterval(()=>{
   if(aiPausedMusic&&!aiAwake&&!aiSpeaking&&!(Date.now()-aiCtx.at<30000&&aiCtx.k)){aiResumeMusic()}
   if(aiOn&&!aiRec&&!aiSpeaking&&!document.hidden&&(!cur||A().paused))aiListen();
@@ -2166,7 +2175,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 48</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 49</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
