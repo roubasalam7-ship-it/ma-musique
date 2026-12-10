@@ -1822,7 +1822,7 @@ setMS();
 
 
 /* ---------- assistant vocal : on l'appelle par son nom ---------- */
-let AI=(()=>{try{return JSON.parse(localStorage.getItem('mm-ai')||'{}')}catch(e){return{}}})();if(!AI.name)AI.name='Salam';if(AI.during===undefined)AI.during=true;if(!AI.r46){AI.r46=1;AI.noSR=0}
+let AI=(()=>{try{return JSON.parse(localStorage.getItem('mm-ai')||'{}')}catch(e){return{}}})();if(!AI.name)AI.name='Salam';if(AI.during===undefined||!AI.r58){AI.during=false;AI.r58=1} // micro ouvert = l'iPhone enlève la musique de l'écran verrouilléif(!AI.r46){AI.r46=1;AI.noSR=0}
 const aiSave=()=>{try{localStorage.setItem('mm-ai',JSON.stringify(AI))}catch(e){}};
 const aiSR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let aiAuto=false,aiMuteUntil=0,aiRec=null,aiOn=false,aiAwake=0,aiSpeaking=false,aiLog=[],aiRestartT=0,aiFails=0,aiDuckV=null;
@@ -2131,9 +2131,10 @@ function aiSetup(){
   $('#aiok').onclick=()=>{const nm=$('#ainm').value.trim().replace(/[<>]/g,'');if(nm.length<2){toast('Donne-lui un nom (2 lettres minimum)');return}AI.name=nm;const vo=$('#aivo');if(vo)AI.voice=vo.value;aiSave();closeSheet();aiUI();aiStart()};
 }
 try{if('speechSynthesis' in window)speechSynthesis.onvoiceschanged=()=>{}}catch(e){}
-document.addEventListener('visibilitychange',()=>{if(document.hidden){aiStopRec();aiAwake=0}else if(aiOn)setTimeout(aiListen,400)});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){const had=!!aiRec;aiStopRec();aiAwake=0;if(had)setTimeout(msBack,300)}else if(aiOn)setTimeout(aiListen,400)});
 // la musique démarre (bouton, écran verrouillé…) : micro fermé tout de suite, et le son revient
-els.forEach(e=>e.addEventListener('play',()=>{if(blessing||AI.during)return;if(aiRec){aiStopRec();setTimeout(()=>{try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(x){}if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{});else audioKick()},250)}}));
+els.forEach(e=>e.addEventListener('play',()=>{if(blessing||AI.during)return;if(aiRec){aiStopRec();setTimeout(()=>{try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(x){}if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{});else audioKick();msBack()},250)}}));
+function msBack(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(x){}if(cur){try{setMS();msPos()}catch(x){}}}
 setInterval(()=>{
   if(aiPausedMusic&&!aiAwake&&!aiSpeaking&&!(Date.now()-aiCtx.at<30000&&aiCtx.k)){aiResumeMusic()}
   if(aiOn&&!aiRec&&!aiSpeaking&&!document.hidden&&(AI.during||!cur||A().paused))aiListen();
@@ -2255,7 +2256,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 57</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 58</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
