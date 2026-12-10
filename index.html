@@ -1759,7 +1759,7 @@ setMS();
 
 
 /* ---------- assistant vocal : on l'appelle par son nom ---------- */
-let AI=(()=>{try{return JSON.parse(localStorage.getItem('mm-ai')||'{}')}catch(e){return{}}})();if(!AI.name)AI.name='Salam';if(!AI.r46){AI.r46=1;AI.noSR=0}
+let AI=(()=>{try{return JSON.parse(localStorage.getItem('mm-ai')||'{}')}catch(e){return{}}})();if(!AI.name)AI.name='Salam';if(AI.during===undefined)AI.during=true;if(!AI.r46){AI.r46=1;AI.noSR=0}
 const aiSave=()=>{try{localStorage.setItem('mm-ai',JSON.stringify(AI))}catch(e){}};
 const aiSR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let aiMuteUntil=0,aiRec=null,aiOn=false,aiAwake=0,aiSpeaking=false,aiLog=[],aiRestartT=0,aiFails=0,aiDuckV=null;
@@ -1791,7 +1791,7 @@ function aiSay(txt,then){
 function aiStopRec(){if(aiRec){const r=aiRec;aiRec=null;aiRecEnd=new Promise(z=>{r.onend=()=>z();r.onerror=()=>z()});try{r.abort()}catch(e){}}}
 function aiListen(){
   if(!aiOn||aiSpeaking||document.hidden||!aiSR)return;if(aiRec)return;
-  if(cur&&!A().paused)return; // pendant la musique : on touche la bulle pour parler
+  if(cur&&!A().paused&&!AI.during)return; // option coupée : pendant la musique, on touche la bulle pour parler
   const r=new aiSR();aiRec=r;r.lang='fr-FR';r.continuous=true;r.interimResults=true;r.maxAlternatives=3;
   r.onresult=e=>{if(aiSpeaking||performance.now()<aiMuteUntil)return;for(let i=e.resultIndex;i<e.results.length;i++){const res=e.results[i];const alts=[...res].map(a=>a.transcript);
       if(!res.isFinal){const n=aiN(alts[0]);if(!aiAwake&&aiFindName(n)!==-1){aiWake(true)}if(aiAwake)aiBubble(alts[0],'me',true);continue}
@@ -1805,7 +1805,7 @@ function aiListen(){
   try{r.start()}catch(e){aiRec=null}
 }
 function aiWake(silent){
-  if(cur&&!A().paused){A().pause();aiPausedMusic=true}
+  if(cur&&!A().paused&&!AI.during){A().pause();aiPausedMusic=true}
   aiAwake=Date.now();aiDuck(true);aiUI();if(navigator.vibrate)try{navigator.vibrate(15)}catch(e){}
   if(!silent)aiSay(['Oui ?','Je t’écoute','Dis-moi','Vas-y'][Math.floor(Math.random()*4)]);
   clearTimeout(aiWake.t);aiWake.t=setTimeout(()=>{if(aiAwake&&Date.now()-aiAwake>=8500){aiAwake=0;aiDuck(false);aiUI();aiBubble('')}},9000);
@@ -1898,15 +1898,15 @@ function aiDiag(o){try{AI.dbg=Object.assign({at:new Date().toLocaleTimeString('f
 // iPhone : micro ouvert = moteur audio coupé. On attend que le micro soit VRAIMENT fermé, puis on lance et on vérifie que ça sonne.
 async function aiPlay(fn){
   aiPausedMusic=false;aiAwake=0;aiNeedTap=false;
-  const r=aiRec;aiStopRec();aiUI();
-  if(r)await Promise.race([aiRecEnd,new Promise(z=>setTimeout(z,1300))]);
-  await new Promise(z=>setTimeout(z,450));
+  if(!AI.during){const r=aiRec;aiStopRec();aiUI();if(r)await Promise.race([aiRecEnd,new Promise(z=>setTimeout(z,1300))]);await new Promise(z=>setTimeout(z,450))}
+  else{aiUI();await new Promise(z=>setTimeout(z,150))}
   try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
   try{if(ctx&&ctx.state!=='running')await ctx.resume()}catch(e){}
   try{fn()}catch(e){}
   await new Promise(z=>setTimeout(z,1100));if(!cur)return;
   let err='';if(A().paused){try{ramp(act,1,0);await A().play()}catch(e){err=e&&e.name||'?';if(err==='NotAllowedError')blessed[act]=false}}
-  if(ctx)await audioKick(); // comme quand on quitte et revient dans l'appli
+  if(ctx&&!AI.during)await audioKick(); // comme quand on quitte et revient dans l'appli
+  else if(ctx&&ctx.state!=='running'){try{await ctx.resume()}catch(e){}}
   const id0=cur.id,el0=A(),t0=el0.currentTime;await new Promise(z=>setTimeout(z,1500));
   if(!cur||cur.id!==id0||A()!==el0)return; // un autre son a été lancé entre-temps
   let sound=true;if(ctx&&ctx.state==='running'&&ana){const b=new Uint8Array(ana.fftSize);ana.getByteTimeDomainData(b);let mn=255,mx=0;for(const v of b){if(v<mn)mn=v;if(v>mx)mx=v}sound=mx-mn>2}
@@ -2042,7 +2042,7 @@ function aiSheet(kb){
     <form class="aiin" id="aiform"><input id="aitxt" placeholder="${AI.noSR===1?'Touche 🎤 du clavier et parle…':'Écris ou dicte : mets Dame de Paris…'}" autocomplete="off" enterkeyhint="send"><button class="rb acc" aria-label="Envoyer">${ic('next','c')}</button></form>
     <div class="aichips">${['Mets un son au hasard','Un son calme','C’est quoi ce son ?','Suivant','Arrête dans 30 minutes'].map(x=>`<button class="aich">${x}</button>`).join('')}</div>
     ${AI.dbg?`<p class="aidg">Dernier lancement à ${esc(AI.dbg.at)} : ${AI.dbg.ok?'✅ son OK':'❌ pas de son'} · lecture ${AI.dbg.paused?'arrêtée':'en cours'} · avance ${AI.dbg.avance}s · moteur ${esc(AI.dbg.moteur)} · signal ${AI.dbg.son?'oui':'non'}${AI.dbg.err?' · erreur '+esc(AI.dbg.err):''} · ${esc(AI.dbg.session)}${AI.dbg.compat?' · compatible':''}</p>`:''}
-    <div class="aibtns" style="margin-top:10px"><button class="btn" id="airen">Changer son nom ou sa voix</button><button class="btn" id="aimute">${AI.mute?'Voix : coupée':'Voix : activée'}</button></div></div>`,{nofocus:!kb});
+    <div class="aibtns" style="margin-top:10px"><button class="btn" id="airen">Changer son nom ou sa voix</button><button class="btn" id="aimute">${AI.mute?'Voix : coupée':'Voix : activée'}</button><button class="btn" id="aidur">${AI.during?'M’écoute pendant la musique : oui':'M’écoute pendant la musique : non'}</button></div></div>`,{nofocus:!kb});
   aiLogDraw();$('#box .aix').onclick=closeSheet;
   if($('#airetry'))$('#airetry').onclick=()=>{AI.noSR=0;aiSave();closeSheet();aiStart()};
   if($('#aitog'))$('#aitog').onclick=()=>{aiOn?aiStop():aiStart();aiSheet()};
@@ -2051,6 +2051,7 @@ function aiSheet(kb){
   $$('#box .aichips .aich').forEach(x=>x.onclick=()=>{aiPush('me',x.textContent);aiDo(x.textContent)});
   $('#airen').onclick=()=>aiSetup();
   $('#aimute').onclick=()=>{AI.mute=!AI.mute;aiSave();aiSheet()};
+  $('#aidur').onclick=()=>{AI.during=!AI.during;aiSave();if(!AI.during&&aiRec&&cur&&!A().paused)aiStopRec();aiSheet();toast(AI.during?'Salam t’écoute aussi pendant la musique':'Pendant la musique, touche la bulle pour parler')};
 }
 function aiSetup(){
   const vs=aiVoices();
@@ -2066,10 +2067,10 @@ function aiSetup(){
 try{if('speechSynthesis' in window)speechSynthesis.onvoiceschanged=()=>{}}catch(e){}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){aiStopRec();aiAwake=0}else if(aiOn)setTimeout(aiListen,400)});
 // la musique démarre (bouton, écran verrouillé…) : micro fermé tout de suite, et le son revient
-els.forEach(e=>e.addEventListener('play',()=>{if(blessing)return;if(aiRec){aiStopRec();setTimeout(()=>{try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(x){}if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{});else audioKick()},250)}}));
+els.forEach(e=>e.addEventListener('play',()=>{if(blessing||AI.during)return;if(aiRec){aiStopRec();setTimeout(()=>{try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(x){}if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{});else audioKick()},250)}}));
 setInterval(()=>{
   if(aiPausedMusic&&!aiAwake&&!aiSpeaking&&!(Date.now()-aiCtx.at<30000&&aiCtx.k)){aiResumeMusic()}
-  if(aiOn&&!aiRec&&!aiSpeaking&&!document.hidden&&(!cur||A().paused))aiListen();
+  if(aiOn&&!aiRec&&!aiSpeaking&&!document.hidden&&(AI.during||!cur||A().paused))aiListen();
 },700);
 // au démarrage : la bulle revient ; l'écoute se rallume au premier toucher (l'iPhone exige un geste)
 setTimeout(()=>{aiUI();if(AI.on&&AI.name){const go=()=>{document.removeEventListener('pointerdown',go,true);if(AI.on&&!aiOn){aiOn=true;aiUI();aiListen()}};document.addEventListener('pointerdown',go,true)}},500);
@@ -2175,7 +2176,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 50</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 51</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
