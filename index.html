@@ -1748,7 +1748,7 @@ setMS();
 
 
 /* ---------- assistant vocal : on l'appelle par son nom ---------- */
-let AI=(()=>{try{return JSON.parse(localStorage.getItem('mm-ai')||'{}')}catch(e){return{}}})();if(!AI.name)AI.name='Salam';
+let AI=(()=>{try{return JSON.parse(localStorage.getItem('mm-ai')||'{}')}catch(e){return{}}})();if(!AI.name)AI.name='Salam';if(!AI.r46){AI.r46=1;AI.noSR=0}
 const aiSave=()=>{try{localStorage.setItem('mm-ai',JSON.stringify(AI))}catch(e){}};
 const aiSR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let aiRec=null,aiOn=false,aiAwake=0,aiSpeaking=false,aiLog=[],aiRestartT=0,aiFails=0,aiDuckV=null;
@@ -1904,12 +1904,13 @@ function aiLogDraw(){const L=$('#ailog');if(!L)return;L.innerHTML=aiLog.length?a
 function aiSheet(kb){
   if(!AI.name){aiSetup();return}
   openSheet(`<div class="aish"><div class="aihd"><div class="aiav${aiOn?' on':''}">${esc(AI.name.slice(0,1).toUpperCase())}</div><div><b>${esc(AI.name)}</b><small>${AI.noSR===1?'Parle-moi avec le micro du clavier':aiOn?'T’écoute quand l’appli est ouverte':'En pause'}</small></div>
-    ${AI.noSR===1?'':`<button class="btn" id="aitog">${aiOn?'Arrêter l’écoute':'Écouter'}</button>`}</div>
+    ${AI.noSR===1?'<button class="btn" id="airetry">Réessayer le mains libres</button>':`<button class="btn" id="aitog">${aiOn?'Arrêter l’écoute':'Écouter'}</button>`}</div>
     <div class="ailog" id="ailog"></div>
     <form class="aiin" id="aiform"><input id="aitxt" placeholder="${AI.noSR===1?'Touche 🎤 du clavier et parle…':'Écris ou dicte : mets Dame de Paris…'}" autocomplete="off" enterkeyhint="send"><button class="rb acc" aria-label="Envoyer">${ic('next','c')}</button></form>
     <div class="aichips">${['Mets un son au hasard','Un son calme','C’est quoi ce son ?','Suivant','Arrête dans 30 minutes'].map(x=>`<button class="aich">${x}</button>`).join('')}</div>
     <div class="aibtns" style="margin-top:10px"><button class="btn" id="airen">Changer son nom ou sa voix</button><button class="btn" id="aimute">${AI.mute?'Voix : coupée':'Voix : activée'}</button></div></div>`,{nofocus:!kb});
   aiLogDraw();
+  if($('#airetry'))$('#airetry').onclick=()=>{AI.noSR=0;aiSave();closeSheet();aiStart()};
   if($('#aitog'))$('#aitog').onclick=()=>{aiOn?aiStop():aiStart();aiSheet()};
   {const ti=$('#aitxt');let dt=0;ti.addEventListener('input',()=>{clearTimeout(dt);if(AI.noSR===1)dt=setTimeout(()=>{if(ti.value.trim().split(' ').length>=2)$('#aiform').requestSubmit()},1600)})}
   $('#aiform').onsubmit=e=>{e.preventDefault();const v=$('#aitxt').value.trim();if(!v)return;$('#aitxt').value='';aiPush('me',v);const n=aiN(v),f=aiFindName(n);aiDo(f!==-1?n.split(' ').slice(f.end).join(' '):v)};
@@ -2033,7 +2034,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 45</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 46</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
