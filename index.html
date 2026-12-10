@@ -1625,16 +1625,21 @@ function prev(){if(A().currentTime>3||!queue.length){A().currentTime=0;return}
     if(queue.length<2){const m=autoMore();if(!m.length){A().currentTime=0;return}queue.unshift(m[0]);qi=0;playTrack(queue[0],{fade:.7});return}
   }
   qi=(qi-1+queue.length)%queue.length;playTrack(queue[qi],{fade:.7})}
-let pausedAt=0;
+let pausedAt=0,audioHurt=false,lastMove=performance.now(),lastCT=-1;
+// une autre appli (WhatsApp, Insta, appel…) a pris le son : on le note pour bien le réveiller ensuite
+setInterval(()=>{const e=A();if(e.paused){lastCT=-1;return}if(e.currentTime!==lastCT){lastCT=e.currentTime;lastMove=performance.now()}
+  if(ctx&&ctx.state!=='running'&&!document.hidden)audioHurt=true},1000);
 function toggle(){
   if(!cur){if(tracks.length){const k=reg(tracks.map(t=>t.id),'Tous les sons');startCtx(k)}return}
   ensureCtx();
-  if(A().paused&&pausedAt&&Date.now()-pausedAt>45000){longResume();return}
+  const e=A(),zombie=!e.paused&&performance.now()-lastMove>2500&&e.getAttribute('src')!==SIL; // « en lecture » mais muet et bloqué
+  if(zombie){audioHurt=true;try{e.pause()}catch(x){}}
+  if(A().paused&&(zombie||audioHurt||(ctx&&ctx.state!=='running')||(pausedAt&&Date.now()-pausedAt>45000))){longResume();return}
   wakeAudio();
   if(A().paused){ramp(act,1,0);A().play().catch(()=>{})}else A().pause();
 }
 function longResume(){ // reprise après une longue pause : l'iPhone a souvent endormi le son entre-temps
-  const e=A(),id=cur.id,at=e.currentTime;pausedAt=0;
+  const e=A(),id=cur.id,at=e.currentTime;pausedAt=0;audioHurt=false;
   try{aiStopRec();aiHold=Date.now()+4000}catch(x){} // le micro de Salam peut garder le son en mode « appel »
   try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(x){}
   if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{});
@@ -1644,10 +1649,15 @@ function longResume(){ // reprise après une longue pause : l'iPhone a souvent e
     if(!cur||cur.id!==id)return;
     const moving=!e.paused&&e.currentTime>t0+.4;
     if(moving){if(ctx&&set.simple!==true){if(ctx.state!=='running')await ctx.resume().catch(()=>{});
-      if(!tdb)tdb=new Uint8Array(ana.fftSize);ana.getByteTimeDomainData(tdb);let mn=255,mx=0;for(const v of tdb){if(v<mn)mn=v;if(v>mx)mx=v}if(mx-mn<=1)audioKick()}return}
+      const quiet=()=>{if(!tdb)tdb=new Uint8Array(ana.fftSize);ana.getByteTimeDomainData(tdb);let mn=255,mx=0;for(const v of tdb){if(v<mn)mn=v;if(v>mx)mx=v}return mx-mn<=1||ctx.state!=='running'};
+      if(quiet()){await audioKick();setTimeout(()=>{if(cur&&cur.id===id&&!A().paused&&A().currentTime>4&&quiet())reborn()},1800)}}return}
     // le son ne repart pas : on recharge le morceau là où il était
     try{await playTrack(id,{at});ramp(act,1,0);await A().play()}catch(x){toast('Touche encore le bouton lecture')}
   },1300);
+}
+function reborn(){ // dernier recours : le moteur son de l'iPhone est cassé, on relance l'appli au même endroit
+  try{if(Date.now()-(+localStorage.getItem('mm-rebornT')||0)<120000)return;localStorage.setItem('mm-rebornT',Date.now())}catch(x){}
+  saveState();try{sessionStorage.setItem('mm-reborn','1')}catch(x){}location.reload();
 }
 function playNext(id){if(!cur){queue=[id];qi=0;playTrack(id);return}queue.splice(qi+1,0,id);toast('Passe juste après');updateUp()}
 function addQueue(id){if(!cur){queue=[id];qi=0;playTrack(id);return}queue.push(id);toast('Ajouté à la file d\'attente');updateUp()}
@@ -1761,7 +1771,7 @@ els.forEach((el,i)=>{
   });
   el.addEventListener('play',()=>{if(blessing)return;if(i===act&&!sil()){if(!miniOn){miniOn=true;miniShow()}playState();msPos()}});
   el.addEventListener('playing',()=>{if(i===act&&!sil())msPos()});
-  el.addEventListener('pause',()=>{if(blessing)return;if(i===act&&!sil()){pausedAt=Date.now();playState();saveState();msPos()}});
+  el.addEventListener('pause',()=>{if(blessing)return;if(i===act&&!sil()){pausedAt=Date.now();if(document.hidden&&performance.now()-msAct>2500)audioHurt=true;playState();saveState();msPos()}});
   ['seeked','durationchange','ratechange','loadedmetadata'].forEach(ev=>el.addEventListener(ev,()=>{if(i===act&&!sil())msPos()}));
   el.addEventListener('ended',()=>{if(i===act&&!sil())next(true)});
   el.addEventListener('error',async()=>{
@@ -2233,7 +2243,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 53</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 54</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
@@ -2387,6 +2397,7 @@ $('#back').onclick=back;
   for(const t of tracks){t.plays??=0;t.lastPlayed??=0;t.album??=null}
   try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
   try{const st=db.transaction('imgs').objectStore('imgs');const[ks,vs]=await Promise.all([req(st.getAllKeys()),req(st.getAll())]);ks.forEach((k,i)=>{const u=URL.createObjectURL(vs[i]);if(k==='wall')wallUrl=u;else imgs.set(String(k),u)})}catch(e){}
+  try{if(sessionStorage.getItem('mm-reborn')){sessionStorage.removeItem('mm-reborn');setTimeout(()=>toast('Son réparé : touche lecture ▶ pour reprendre'),1200)}}catch(x){}
   show();storage('#stor');setTimeout(()=>autoArt(),2500);setTimeout(async()=>{await artistMerge().catch(()=>{});if(!$('#sheet').classList.contains('open'))dupCheck()},4500);acctBoot();
   try{const s=JSON.parse(localStorage.getItem('mm-state')||'null');if(s){shuffle=!!s.shuffle;repeat=s.repeat||'off';ctxName=s.ctxName||ctxName;queue=(s.queue||[]).filter(id=>T(id));qi=s.qi??-1;if(s.id&&T(s.id)){if(qi<0||queue[qi]!==s.id){queue=tracks.map(t=>t.id);qi=queue.indexOf(s.id)}await playTrack(s.id,{at:s.t||0})}modes()}}catch(e){}
 })();
