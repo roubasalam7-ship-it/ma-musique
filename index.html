@@ -1531,7 +1531,25 @@ async function playTrack(id,o={}){
   if(set.xf==='dj')setTimeout(prepDJ,2500);
   if(!m.lyrics)fetchLyrics(m).then(ok=>{if(ok&&panel==='l'&&cur===m)updateUp()});
 }
-function nextIndex(auto){if(!queue.length)return -1;if(run.on){const r=runNextIndex();if(r>=0)return r}if(shuffle&&queue.length>1){let n;do n=Math.floor(Math.random()*queue.length);while(n===qi);return n}const n=qi+1;if(n<queue.length)return n;if(repeat==='all')return 0;if(extendQueue())return n;return auto?-1:0}
+// sons déjà passés dans cette écoute : jamais de répétition tant qu'il reste des sons pas encore entendus
+let shPlayed=new Set(),phist=[];
+function nextIndex(auto){if(!queue.length)return -1;if(run.on){const r=runNextIndex();if(r>=0)return r}
+  if(cur)shPlayed.add(cur.id);
+  const fresh=()=>queue.map((_,i)=>i).filter(i=>i!==qi&&!shPlayed.has(queue[i]));
+  if(shuffle){
+    let pool=fresh();const uniq=()=>new Set(queue).size;
+    if(!pool.length&&!(repeat==='all'&&uniq()>1)){const before=new Set(queue);if(extendQueue()&&queue.some(id=>!before.has(id)))pool=fresh()}
+    if(!pool.length&&(repeat==='all'||!auto)){ // tout a été écouté : nouveau tour, les derniers entendus passent en dernier
+      const k=Math.min(25,Math.floor(uniq()/2));shPlayed=new Set(phist.slice(-k).concat(cur?[cur.id]:[]));
+      pool=fresh();if(!pool.length){shPlayed=new Set(cur?[cur.id]:[]);pool=fresh()}if(!pool.length)pool=queue.map((_,i)=>i).filter(i=>queue[i]!==(cur&&cur.id))}
+    if(pool.length)return pool[Math.floor(Math.random()*pool.length)];
+    return auto?-1:qi;
+  }
+  if(qi+1<queue.length)return qi+1;
+  if(repeat==='all'&&queue.length>1){shPlayed=new Set();return 0}
+  const L=queue.length;if(extendQueue()){for(let n=L;n<queue.length;n++)if(!shPlayed.has(queue[n]))return n;return L}
+  if(auto)return -1;
+  shPlayed=new Set(cur?[cur.id]:[]);const o=queue.findIndex((id,i)=>i!==qi);return o>=0?o:qi}
 // quand la liste est finie : d'abord le reste de l'artiste, puis d'autres artistes (favoris et sons les plus écoutés plus souvent)
 function autoMore(){
   const inq=new Set(queue),art=cur?cur.artist:'';
@@ -1547,7 +1565,7 @@ function autoMore(){
 }
 function extendQueue(){const m=autoMore();if(!m.length)return false;queue.push(...m);if(!/ · Suite auto$/.test(ctxName||''))ctxName=(ctxName?ctxName+' · ':'')+'Suite auto';try{updateUp()}catch(e){}return true}
 function startCtx(k,id,shuf){
-  const c=ctxs[k];if(!c||!c.ids.length)return;queue=c.ids.slice();ctxName=c.name;
+  const c=ctxs[k];if(!c||!c.ids.length)return;queue=c.ids.slice();ctxName=c.name;shPlayed=new Set();phist=[];
   if(shuf!==undefined){shuffle=shuf}
   if(!id)id=shuffle?queue[Math.floor(Math.random()*queue.length)]:queue[0];
   qi=queue.indexOf(id);playTrack(id,{fade:.8});
@@ -1556,9 +1574,13 @@ function next(auto){
   if(!queue.length&&cur){queue=[cur.id];qi=0}
   if(auto&&repeat==='one'){A().currentTime=0;A().play().catch(()=>{});return}
   const n=nextIndex(auto);if(n<0){A().pause();A().currentTime=0;return}
+  if(n===qi&&cur&&queue[n]===cur.id){A().currentTime=0;A().play().catch(()=>{});return}
+  if(cur){phist.push(cur.id);if(phist.length>200)phist.shift()}
   qi=n;playTrack(queue[n],{fade:auto?0:.7});
 }
 function prev(){if(A().currentTime>3||!queue.length){A().currentTime=0;return}
+  // revenir vraiment au son entendu juste avant
+  while(phist.length){const id=phist.pop();if(!T(id)||(cur&&id===cur.id))continue;let k=queue.indexOf(id);if(k<0){queue.splice(qi,0,id);k=qi}if(cur)shPlayed.add(cur.id);qi=k;playTrack(id,{fade:.7});return}
   if(qi<=0&&repeat!=='all'){ // au début : on remonte vers un autre son au lieu de rester bloqué
     if(queue.length<2){const m=autoMore();if(!m.length){A().currentTime=0;return}queue.unshift(m[0]);qi=0;playTrack(queue[0],{fade:.7});return}
   }
@@ -2006,7 +2028,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 42</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 43</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
@@ -3079,7 +3101,7 @@ async function runAnalyse(){
 function runSwitch(){ // au départ : passer vite sur un son au bon tempo
   if(!run.on||run.switched||Date.now()-run.t0>40000)return;const T=runTarget();
   if(cur&&cur.bpm&&runFit(cur,T).d<=.08){run.switched=true;return}
-  const b=runPick();if(b&&runFit(b,T).d<=.08){run.switched=true;queue=[b.id];qi=0;ctxName='Mode Course';playTrack(b.id,{fade:1})}
+  const b=runPick();if(b&&runFit(b,T).d<=.08){run.switched=true;queue=[b.id];qi=0;shPlayed=new Set();ctxName='Mode Course';playTrack(b.id,{fade:1})}
 }
 async function runStart(){
   if(typeof DeviceMotionEvent!=='undefined'&&DeviceMotionEvent.requestPermission){try{const p=await DeviceMotionEvent.requestPermission();if(p!=='granted')toast('Sans accès aux mouvements, le rythme se règle à la main')}catch(e){}}
@@ -3088,7 +3110,7 @@ async function runStart(){
   clearInterval(runTimer);runTimer=setInterval(()=>{runRate();runUI(true)},1000);
   runAnalyse();await beatOf(cur||tracks[0]||{});
   const best=(!cur||!cur.bpm||runFit(cur,runTarget()).d>.12)?runPick():null;
-  if(best){if(runFit(best,runTarget()).d<=.08)run.switched=true;queue=[best.id];qi=0;ctxName='Mode Course';playTrack(best.id,{fade:.8})}
+  if(best){if(runFit(best,runTarget()).d<=.08)run.switched=true;queue=[best.id];qi=0;shPlayed=new Set();ctxName='Mode Course';playTrack(best.id,{fade:.8})}
   else if(cur&&A().paused)toggle();
   modes();runUI();
 }
