@@ -1412,7 +1412,7 @@ async function segGc(src){ // supprime le gros fichier quand plus aucun son ne l
   if(!src||tracks.some(o=>o.id===src||o.src===src))return;try{const tr=db.transaction('files','readwrite');tr.objectStore('files').delete(src);await done(tr)}catch(e){}
 }
 
-let filt=[],act=0,urls=[null,null],pend=[0,0],ctx=null,gains=[],bus,comp,ana,fbuf;
+let msAct=-1e9,filt=[],act=0,urls=[null,null],pend=[0,0],ctx=null,gains=[],bus,comp,ana,fbuf;
 let cur=null,queue=[],qi=-1,ctxName='Ta musique',shuffle=false,repeat='off',xfading=false;
 let set={xf:6,calm:true,bg:'artist'},wallUrl=null,sleepAt=0;
 let run=Object.assign({on:false,cad:0,target:165,auto:true,adapt:true,played:[]},(()=>{try{return JSON.parse(localStorage.getItem('mm-run')||'{}')}catch(e){return{}}})(),{on:false,played:[]});
@@ -1479,13 +1479,16 @@ async function playTrack(id,o={}){
   const m=T(id);if(!m)return;
   let blob;try{blob=await req(db.transaction('files').objectStore('files').get(srcOf(m)))}catch(e){}
   if(!blob){toast('Fichier introuvable');return}
-  const busy=cur&&!A().paused&&o.at===undefined,i=busy?1-act:act,fade=busy&&!set.simple?(o.fade??.6):0,el=els[i];
+  // écran verrouillé ou commande de l'iPhone : on garde le MÊME lecteur (l'iPhone refuse d'en lancer un 2e en arrière-plan)
+  const bg=document.hidden||performance.now()-msAct<2500;
+  const busy=cur&&!A().paused&&o.at===undefined&&!bg,i=busy?1-act:act,fade=busy&&!set.simple?(o.fade??.6):0,el=els[i];
+  if(bg&&o.at===undefined){els.forEach((e,k)=>{if(k!==i&&!e.paused)try{e.pause()}catch(x){}});ramp(i,1,0);ramp(1-i,0,0)}
   const ty=await sniff(blob),fixed=blob.type===ty?blob:new Blob([blob],{type:ty});
   segSet(el,m);if(urls[i])URL.revokeObjectURL(urls[i]);urls[i]=URL.createObjectURL(fixed);el.dataset.mode='blob';el.dataset.tid=id;el.src=urls[i];cur=m;if(m.src)pend[i]=1e-3;
   if(o.at!==undefined){pend[i]=o.at||(m.src?1e-3:0);act=i;updateNow();return}
   ensureCtx();wakeAudio();
   ramp(i,fade?0:1,0);
-  try{await el.play()}catch(e){if(e&&e.name==='NotAllowedError')toast('Touche le bouton lecture pour lancer le son');else if(e&&e.name!=='AbortError'&&e.name!=='NotSupportedError')toast('Ce son ne se lit pas : '+(e.name||'erreur'))}
+  try{await el.play()}catch(e){if(bg&&e&&e.name!=='AbortError'){try{if(ctx&&ctx.state!=='running')await ctx.resume();await el.play();e=null}catch(x){}}if(!e){}else if(e&&e.name==='NotAllowedError')toast('Touche le bouton lecture pour lancer le son');else if(e&&e.name!=='AbortError'&&e.name!=='NotSupportedError')toast('Ce son ne se lit pas : '+(e.name||'erreur'))}
   
   const old=act;act=i;
   if(fade&&old!==i){ramp(i,1,fade);ramp(old,0,fade);setTimeout(()=>{if(old!==act)els[old].pause()},fade*1000+150)}else if(old!==i)els[old].pause();
@@ -1673,13 +1676,16 @@ function setMS(){
   if(!('mediaSession' in navigator))return;const ms=navigator.mediaSession;
   const h=(a,f)=>{try{ms.setActionHandler(a,f)}catch(e){}};
   h('play',()=>{if(A().paused)toggle()});h('pause',()=>{if(!A().paused)A().pause()});
-  h('previoustrack',()=>prev());h('nexttrack',()=>next(false));
+  const mk=f=>(...a)=>{msAct=performance.now();try{if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{})}catch(e){}f(...a)};
+  h('play',mk(()=>{if(A().paused)toggle()}));
+  h('previoustrack',mk(()=>prev()));h('nexttrack',mk(()=>next(false)));
   h('seekto',d=>{if(d&&d.seekTime!=null){const a=A(),du=a.duration||0;a.currentTime=Math.max(0,du?Math.min(d.seekTime,du-.3):d.seekTime);xfading=false;$('#sk').value=a.currentTime;$('#tc').textContent=fmt(a.currentTime);msPos()}});
   const lk=set.lock||'tracks';
   // l'iPhone n'a que deux boutons : s'il y a « reculer / avancer », il les montre à la place de précédent / suivant
   if(lk==='seek'){h('seekbackward',d=>skip(-((d&&d.seekOffset)||10)));h('seekforward',d=>skip((d&&d.seekOffset)||10));h('previoustrack',null);h('nexttrack',null)}
   else if(lk==='both'){h('seekbackward',d=>skip(-((d&&d.seekOffset)||10)));h('seekforward',d=>skip((d&&d.seekOffset)||10))}
   else{h('seekbackward',null);h('seekforward',null)}
+  if(lk!=='seek'){h('previoustrack',mk(()=>prev()));h('nexttrack',mk(()=>next(false)))}
   try{ms.playbackState=A().paused?'paused':'playing'}catch(e){}
 }
 setMS();
@@ -1785,7 +1791,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 40</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 41</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
@@ -3008,9 +3014,21 @@ document.addEventListener('click',e=>{const b=e.target.closest('#pfav,#mfav,[dat
   m.addEventListener('touchmove',e=>{if(!on)return;dx=e.touches[0].clientX-x0;const dy=e.touches[0].clientY-y0;if(Math.abs(dy)>Math.abs(dx)&&!moved){on=false;return}if(Math.abs(dx)>8)moved=true;go.style.transition='none';go.style.transform=`translateX(${dx*.6}px)`;go.style.opacity=1-Math.min(Math.abs(dx)/260,.6)},{passive:true});
   m.addEventListener('touchend',()=>{if(!on)return;on=false;go.style.transition='';go.style.transform='';go.style.opacity='';if(Math.abs(dx)>70){dx<0?next():prev();if(navigator.vibrate)try{navigator.vibrate(12)}catch(e){}}});
   go.addEventListener('click',e=>{if(moved){e.stopImmediatePropagation();e.preventDefault();moved=false}},true);
+  (()=>{const pc=$('#pcov'),w=pc&&pc.parentElement;if(!w)return;let x0=0,y0=0,dx=0,on=false,hz=false;
+    pc.addEventListener('touchstart',e=>{x0=e.touches[0].clientX;y0=e.touches[0].clientY;dx=0;on=true;hz=false},{passive:true});
+    pc.addEventListener('touchmove',e=>{if(!on)return;dx=e.touches[0].clientX-x0;const d2=e.touches[0].clientY-y0;
+      if(!hz){if(Math.abs(dx)>14&&Math.abs(dx)>Math.abs(d2)*1.2)hz=true;else if(Math.abs(d2)>14){on=false;return}}
+      if(hz){$('#pl').classList.remove('drag');$('#pl').style.transform='';w.style.transition='none';w.style.transform=`translateX(${dx*.7}px) rotate(${dx*.02}deg)`;w.style.opacity=1-Math.min(Math.abs(dx)/320,.5)}},{passive:true});
+    const end=()=>{if(!on)return;on=false;if(!hz)return;const go2=Math.abs(dx)>70,dir=dx<0?-1:1;
+      w.style.transition='transform .28s cubic-bezier(.2,.8,.2,1),opacity .28s';
+      if(go2){w.style.transform=`translateX(${dir*-40}px)`;w.style.opacity='0';dir<0?next(false):prev();if(navigator.vibrate)try{navigator.vibrate(12)}catch(e){}
+        setTimeout(()=>{w.style.transition='none';w.style.transform=`translateX(${dir*40}px)`;requestAnimationFrame(()=>{w.style.transition='transform .3s cubic-bezier(.2,.8,.2,1),opacity .3s';w.style.transform='';w.style.opacity=''})},230)}
+      else{w.style.transform='';w.style.opacity=''}};
+    pc.addEventListener('touchend',end);pc.addEventListener('touchcancel',()=>{on=false;w.style.transform='';w.style.opacity=''});
+    pc._hz=()=>hz&&on})();
   const pl=$('#pl');let sy=0,dy=0,dr=false;
   pl.addEventListener('touchstart',e=>{const t=e.target;if(t.closest('input,#panel,.scr,canvas,.seek,[type=range]')||(pl.scrollTop||0)>0){dr=false;return}sy=e.touches[0].clientY;dy=0;dr=true},{passive:true});
-  pl.addEventListener('touchmove',e=>{if(!dr)return;dy=e.touches[0].clientY-sy;if(dy<0){dy=0}pl.classList.add('drag');pl.style.transform=`translateY(${dy}px)`},{passive:true});
+  pl.addEventListener('touchmove',e=>{if(!dr)return;const pc=$('#pcov');if(pc&&pc._hz&&pc._hz()){dy=0;pl.classList.remove('drag');pl.style.transform='';return}dy=e.touches[0].clientY-sy;if(dy<0){dy=0}pl.classList.add('drag');pl.style.transform=`translateY(${dy}px)`},{passive:true});
   pl.addEventListener('touchend',()=>{if(!dr)return;dr=false;pl.classList.remove('drag');pl.style.transform='';if(dy>120)closePl()});
 })();
 /* écran de lancement */
