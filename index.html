@@ -2170,7 +2170,8 @@ let lockY=0;
 function bodyLock(on){const b=document.body;if(on===b.classList.contains('lock'))return;
   if(on){lockY=scrollY;b.style.top=-lockY+'px';b.classList.add('lock')}else{b.classList.remove('lock');b.style.top='';scrollTo(0,lockY)}}
 // fenêtre ouverte : le doigt fait défiler la fenêtre, jamais la page derrière
-document.addEventListener('touchmove',e=>{if(!$('#sheet').classList.contains('open'))return;
+let tsX=0,tsY=0;document.addEventListener('touchstart',e=>{const t=e.touches[0];if(t){tsX=t.clientX;tsY=t.clientY}},{passive:true,capture:true});
+document.addEventListener('touchmove',e=>{if(!$('#sheet').classList.contains('open'))return;const t=e.touches[0];if(t&&Math.abs(t.clientX-tsX)<12&&Math.abs(t.clientY-tsY)<12)return; // petit tremblement du doigt = c'est un toucher, pas un défilement
   for(let el=e.target;el&&el.id!=='sheet';el=el.parentElement){const o=getComputedStyle(el).overflowY;if((o==='auto'||o==='scroll')&&el.scrollHeight>el.clientHeight+1)return}
   if(e.cancelable)e.preventDefault()},{passive:false});
 new MutationObserver(()=>bodyLock($('#sheet').classList.contains('open'))).observe($('#sheet'),{attributes:true,attributeFilter:['class']});
@@ -2265,7 +2266,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 60</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 61</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
