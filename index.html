@@ -1784,7 +1784,9 @@ function aiListen(){
   r.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++){const res=e.results[i];const alts=[...res].map(a=>a.transcript);
       if(!res.isFinal){const n=aiN(alts[0]);if(!aiAwake&&aiFindName(n)!==-1){aiWake(true)}if(aiAwake)aiBubble(alts[0],'me',true);continue}
       aiFails=0;aiHeard(alts)}};
-  r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){aiOn=false;AI.on=false;aiSave();aiUI();aiSay('Je n’ai pas accès au micro. Autorise le micro pour ROUBA dans les réglages de l’iPhone, puis rallume-moi.');return}
+  r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'||e.error==='audio-capture'){aiOn=false;AI.on=false;aiSave();aiUI();aiStopRec();
+      aiSay(e.error==='service-not-allowed'?'La dictée de l’iPhone est bloquée pour moi. Active la dictée dans Réglages, Général, Clavier. En attendant, écris-moi ou utilise le micro du clavier.':e.error==='audio-capture'?'Le micro est déjà pris par une autre app. Ferme-la puis rallume-moi.':'Je n’ai pas accès au micro. Autorise le micro dans Réglages, Apps, Safari, puis rallume-moi.');
+      setTimeout(()=>aiSheet(true),400);return}
     if(e.error!=='no-speech'&&e.error!=='aborted')aiFails++};
   r.onend=()=>{aiRec=null;if(!aiOn)return;clearTimeout(aiRestartT);aiRestartT=setTimeout(aiListen,aiFails>4?3000:250)};
   try{r.start()}catch(e){aiRec=null}
@@ -2028,7 +2030,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 43</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 44</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
