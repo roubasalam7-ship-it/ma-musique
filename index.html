@@ -801,7 +801,8 @@ const lCover=l=>{const t=l.ids.map(T).find(Boolean);return imgs.get('l:'+l.id)||
 function cv(url,seed,txt,cls='',id=''){return `<span class="cv ${cls}"${id?` id="${id}"`:''} style="--h:${250+hue(seed)%75}${url?`;background-image:url(${url})`:''}">${url?'':`<b>${esc(txt)}</b>`}</span>`}
 const tCv=(t,cls)=>cv(tCover(t),t.artist,ini(t.artist),cls);
 function artists(){const m=new Map();for(const t of tracks){const a=m.get(t.artist)||{name:t.artist,n:0,plays:0,last:0};a.n++;a.plays+=t.plays||0;a.last=Math.max(a.last,t.lastPlayed||0);m.set(t.artist,a)}return[...m.values()].sort((x,y)=>x.name.localeCompare(y.name,'fr'))}
-const aTracks=n=>tracks.filter(t=>t.artist===n);
+const aTracks=n=>{const k=nrm(n);return tracks.filter(t=>t.artist===n||(t.feat||[]).some(f=>nrm(f)===k))};
+const AR=t=>t.artist+(t.feat&&t.feat.length?' feat. '+t.feat.join(', '):'');
 const alTracks=id=>tracks.filter(t=>t.album===id).sort((a,b)=>(a.no||999)-(b.no||999)||byTitle(a,b));
 const plural=(n,s,p)=>n+' '+(n>1?p:s);
 
@@ -810,8 +811,30 @@ function parse(name){
   b=b.replace(/\s*[\[(](official|clip|audio|lyrics?|video|music video|visuali[sz]er|prod[^\])]*)[^\])]*[\])]/ig,'').trim();
   b=b.replace(/\s*[-|]?\s*(official\s*)?(music\s*)?(visuali[sz]er|video|clip(\s*officiel)?|lyrics?|audio)\s*$/i,'').trim();
   const i=b.search(/\s[-–—]\s/);
-  return i>0?{artist:b.slice(0,i).trim(),title:b.slice(i+3).trim()||b}:{artist:'Artiste inconnu',title:b};
+  if(i>0){const a=artSplit(b.slice(0,i).trim());return{artist:a.main||'Artiste inconnu',feat:a.feat,title:b.slice(i+3).trim()||b}}
+  const L=artLead(b);if(L)return L;
+  return{artist:'Artiste inconnu',title:b};
 }
+const FEAT_RE=/\s+(?:feat\.?|ft\.?|featuring|avec|w\/|x|&)\s+|\s*[,;\/]\s*/i,FEAT_HARD=/\s(?:feat\.?|ft\.?|featuring|avec)\s/i;
+function artSplit(a){ // « Gustavo FT Toto » → artiste principal Gustavo, feat Toto
+  a=String(a||'').replace(/\s+/g,' ').trim();const m=a.match(/^(.*?)\s*[(\[]\s*(?:feat\.?|ft\.?|featuring|avec)\s+([^)\]]+)[)\]]\s*$/i);
+  let parts;if(m)parts=[m[1],...m[2].split(FEAT_RE)];else parts=a.split(FEAT_RE);
+  parts=parts.map(x=>x.trim()).filter(Boolean);
+  if(parts.length>1&&!m&&!FEAT_HARD.test(' '+a+' ')&&tracks.filter(t=>nrm(t.artist)===nrm(a)).length>=2)return{main:artCanon(a),feat:[]}; // vrai nom de groupe avec « & »
+  return{main:artCanon(parts[0]||a),feat:parts.slice(1).map(artCanon)};
+}
+function artLead(b){ // pas de « - » : le nom commence-t-il par un artiste connu ? (« Lmorphine Titre »)
+  const w=b.split(' ');if(w.length<2)return null;const ks=new Map();for(const t of tracks)if(t.artist&&t.artist!=='Artiste inconnu')ks.set(nrm(t.artist),t.artist);
+  let acc='';for(let n=1;n<w.length;n++){acc+=nrm(w[n-1]);if(acc.length>=3&&ks.has(acc))return{artist:artCanon(ks.get(acc)),title:w.slice(n).join(' ')}}
+  return null;
+}
+function artistKnown(n){const k=nrm(n);return!!k&&tracks.some(t=>nrm(t.artist)===k)}
+function artCanon(n){ // « L'morphine », « LMORPHINE », « lmorphine » → le nom déjà connu dans ta bibliothèque
+  const k=nrm(n);if(!k)return n;const c={};for(const t of tracks)if(nrm(t.artist)===k)c[t.artist]=(c[t.artist]||0)+1;
+  const L=Object.keys(c);if(!L.length)return n;return L.sort((a,b)=>c[b]-c[a])[0];
+}
+function titleFeat(t){ // « Titre (feat. X) » dans le titre
+  const m=String(t||'').match(/[(\[]\s*(?:feat\.?|ft\.?|featuring|avec)\s+([^)\]]+)[)\]]/i);return m?m[1].split(FEAT_RE).map(x=>x.trim()).filter(Boolean):[]}
 const AUDIO_RE=/\.(mp3|m4a|mp4|aac|wav|ogg|flac|opus|webm)$/i;
 async function sigOf(blob){
   const head=await blob.slice(0,262144).arrayBuffer();
@@ -891,7 +914,7 @@ async function readTags(f){
 }
 async function tagApply(t,tg,forAlbum){ // range un son grâce à ses infos cachées
   if(!tg)return 0;let made=0;if(tg.no)t.no=tg.no;if(tg.year)t.year=tg.year;
-  if(t.artist==='Artiste inconnu'&&tg.artist)t.artist=tg.artist;
+  if(t.artist==='Artiste inconnu'&&tg.artist){const a=artSplit(tg.artist);t.artist=a.main;if(a.feat.length)t.feat=a.feat}
   if(!forAlbum&&!t.album&&tg.album&&key(tg.album)!==key(t.title)){
     let a=albums.find(x=>key(x.artist)===key(t.artist)&&key(x.name)===key(tg.album));
     if(!a){a={id:uid(),name:tg.album,artist:t.artist,year:tg.year||'',auto:true};albums.push(a);await put('albums',a);made=1;if(tg.pic)await setImg('al:'+a.id,tg.pic)}
@@ -947,6 +970,11 @@ async function dupClean(){
 }
 
 async function artistMerge(){ // « Pause » et « PAUSE » = le même artiste
+  for(const t of tracks){if(!t.artist||t.artist==='Artiste inconnu'){if(t.artist!=='Artiste inconnu')continue;
+      const b=String(t.title).match(/^(.+?)\s[-–—]\s(.+)$/);if(b){const a=artSplit(b[1]);if(a.main){t.artist=a.main;t.title=b[2].trim();t.feat=a.feat;await put('meta',t)}continue}
+      const L=artLead(String(t.title));if(L){t.artist=L.artist;t.title=L.title;await put('meta',t)}continue}
+    if(!FEAT_RE.test(t.artist)&&!/[(\[]\s*(feat|ft)/i.test(t.artist))continue;
+    const a=artSplit(t.artist);if(a.main&&a.main!==t.artist){t.feat=[...new Set([...(t.feat||[]),...a.feat])];t.artist=a.main;await put('meta',t)}}
   const by=new Map();for(const t of tracks){const k=nrm(t.artist);if(!k)continue;if(!by.has(k))by.set(k,new Map());const m=by.get(k);m.set(t.artist,(m.get(t.artist)||0)+1)}
   for(const a of albums){const k=nrm(a.artist);if(by.has(k)&&!by.get(k).has(a.artist))by.get(k).set(a.artist,0)}
   let ch=0;
@@ -988,11 +1016,11 @@ async function addFiles(list,forArtist,forAlbum){
     for(let k=0;k<files.length;k++){
       const f=files[k];prog('Ajout de tes sons…',k,files.length);
       try{
-        const sig=await sigOf(f);const p=parse(f.name),tg=await readTags(f);if(tg){if(tg.title)p.title=tg.title;if(tg.artist)p.artist=tg.artist}const artist=forArtist||p.artist;
+        const sig=await sigOf(f);const p=parse(f.name),tg=await readTags(f);if(tg){if(tg.title)p.title=tg.title;if(tg.artist){const a=artSplit(tg.artist);p.artist=a.main;p.feat=a.feat}}const artist=forArtist||p.artist;
         const same=names.get(nrm(artist)+'|'+nrm(p.title));
         if(sigs.has(sig)||same){dup++;continue}
         const raw=new Blob([await f.arrayBuffer()],{type:f.type||''}),blob=new Blob([raw],{type:await sniff(raw)});
-        const m={id:uid(),title:p.title,artist,album:forAlbum||null,fav:false,added:Date.now(),plays:0,lastPlayed:0,lyrics:'',dur:0,sig,size:f.size};
+        const m={id:uid(),title:p.title,artist,feat:[...new Set([...(p.feat||[]),...titleFeat(p.title)])].filter(x=>nrm(x)!==nrm(artist)),album:forAlbum||null,fav:false,added:Date.now(),plays:0,lastPlayed:0,lyrics:'',dur:0,sig,size:f.size};
         if(forArtist&&p.artist!=='Artiste inconnu'&&key(p.artist)!==key(forArtist))m.title=p.artist+' - '+p.title;
         m.tagScan=1;try{await tagApply(m,tg,forAlbum)}catch(e){}
         const t=db.transaction(['meta','files'],'readwrite');t.objectStore('files').put(blob,m.id);t.objectStore('meta').put(m);await done(t);
@@ -1267,12 +1295,12 @@ function render(){
 }
 function markRows(){$$('.eq').forEach(e=>e.remove());$$('[data-play]').forEach(b=>{const on=!!cur&&b.dataset.play===cur.id,r=b.closest('.row');if(r)r.classList.toggle('on',on);if(on){const c=b.querySelector('.cv');if(c)c.insertAdjacentHTML('beforeend','<i class="eq"><b></b><b></b><b></b></i>')}})}
 
-const row=(t,k,i,o={})=>`<li class="row"><button class="go" data-play="${t.id}" data-ctx="${k}">${o.num?`<span class="no">${i+1}</span>`:tCv(t,'s')}<span class="tx"><span class="t">${esc(t.title)}</span><span class="a">${esc(o.noArtist?(t.album&&AL(t.album)?AL(t.album).name:'Single'):t.artist+(t.album&&AL(t.album)?' · '+AL(t.album).name:''))}</span></span></button><button class="ib fv${t.fav?' on':''}" data-fav="${t.id}" aria-label="Favori" aria-pressed="${!!t.fav}">${ic(t.fav?'heart':'heartO')}</button><button class="ib mo" data-menu="${t.id}" data-list="${o.list||''}" aria-label="Options">${ic('more')}</button></li>`;
+const row=(t,k,i,o={})=>`<li class="row"><button class="go" data-play="${t.id}" data-ctx="${k}">${o.num?`<span class="no">${i+1}</span>`:tCv(t,'s')}<span class="tx"><span class="t">${esc(t.title)}</span><span class="a">${esc(o.noArtist?(t.album&&AL(t.album)?AL(t.album).name:'Single'):AR(t)+(t.album&&AL(t.album)?' · '+AL(t.album).name:''))}</span></span></button><button class="ib fv${t.fav?' on':''}" data-fav="${t.id}" aria-label="Favori" aria-pressed="${!!t.fav}">${ic(t.fav?'heart':'heartO')}</button><button class="ib mo" data-menu="${t.id}" data-list="${o.list||''}" aria-label="Options">${ic('more')}</button></li>`;
 const tlist=(arr,name,o={})=>{const k=reg(arr.map(t=>t.id),name);return `<ul class="tl">${arr.map((t,i)=>row(t,k,i,o)).join('')}</ul>`};
 const artCard=a=>`<button class="card rd" data-go="artist" data-a="${esc(a.name)}">${cv(arCover(a.name),a.name,ini(a.name))}<b>${esc(a.name)}</b><small>Artiste</small></button>`;
 const albCard=a=>`<button class="card" data-go="album" data-a="${a.id}">${cv(aCover(a),a.name,ini(a.name))}<b>${esc(a.name)}</b><small>${a.year?esc(a.year)+' · ':''}${esc(a.artist)}</small></button>`;
 const lstCard=l=>`<button class="card" data-go="list" data-a="${l.id}">${cv(lCover(l),l.name,ini(l.name))}<b>${esc(l.name)}</b><small>Playlist · ${plural(l.ids.length,'son','sons')}</small></button>`;
-const trkCards=(arr,name)=>{const k=reg(arr.map(t=>t.id),name);return arr.map(t=>`<button class="card" data-play="${t.id}" data-ctx="${k}">${tCv(t)}<b>${esc(t.title)}</b><small>${esc(t.artist)}</small></button>`).join('')};
+const trkCards=(arr,name)=>{const k=reg(arr.map(t=>t.id),name);return arr.map(t=>`<button class="card" data-play="${t.id}" data-ctx="${k}">${tCv(t)}<b>${esc(t.title)}</b><small>${esc(AR(t))}</small></button>`).join('')};
 const playBar=(k,extra='')=>`<div class="acts"><button class="pbig" data-pall="${k}" aria-label="Tout lire">${ic(ctxOn(k)&&!A().paused?'pause':'play')}</button><button class="ib" data-pshuf="${k}" aria-label="Lecture aléatoire">${ic('shuf')}</button>${extra}</div>`;
 const addLabel=(txt,attrs='')=>`<label class="ob">${ic('plus')}${txt}<input type="file" class="addf" accept="${AUD}" multiple ${attrs}></label>`;
 
@@ -1597,10 +1625,29 @@ function prev(){if(A().currentTime>3||!queue.length){A().currentTime=0;return}
     if(queue.length<2){const m=autoMore();if(!m.length){A().currentTime=0;return}queue.unshift(m[0]);qi=0;playTrack(queue[0],{fade:.7});return}
   }
   qi=(qi-1+queue.length)%queue.length;playTrack(queue[qi],{fade:.7})}
+let pausedAt=0;
 function toggle(){
   if(!cur){if(tracks.length){const k=reg(tracks.map(t=>t.id),'Tous les sons');startCtx(k)}return}
-  ensureCtx();wakeAudio();
+  ensureCtx();
+  if(A().paused&&pausedAt&&Date.now()-pausedAt>45000){longResume();return}
+  wakeAudio();
   if(A().paused){ramp(act,1,0);A().play().catch(()=>{})}else A().pause();
+}
+function longResume(){ // reprise après une longue pause : l'iPhone a souvent endormi le son entre-temps
+  const e=A(),id=cur.id,at=e.currentTime;pausedAt=0;
+  try{aiStopRec();aiHold=Date.now()+4000}catch(x){} // le micro de Salam peut garder le son en mode « appel »
+  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(x){}
+  if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{});
+  ramp(act,1,0);let ok=true;e.play().catch(()=>{ok=false});setMS();msPos();
+  const t0=e.currentTime;
+  setTimeout(async()=>{
+    if(!cur||cur.id!==id)return;
+    const moving=!e.paused&&e.currentTime>t0+.4;
+    if(moving){if(ctx&&set.simple!==true){if(ctx.state!=='running')await ctx.resume().catch(()=>{});
+      if(!tdb)tdb=new Uint8Array(ana.fftSize);ana.getByteTimeDomainData(tdb);let mn=255,mx=0;for(const v of tdb){if(v<mn)mn=v;if(v>mx)mx=v}if(mx-mn<=1)audioKick()}return}
+    // le son ne repart pas : on recharge le morceau là où il était
+    try{await playTrack(id,{at});ramp(act,1,0);await A().play()}catch(x){toast('Touche encore le bouton lecture')}
+  },1300);
 }
 function playNext(id){if(!cur){queue=[id];qi=0;playTrack(id);return}queue.splice(qi+1,0,id);toast('Passe juste après');updateUp()}
 function addQueue(id){if(!cur){queue=[id];qi=0;playTrack(id);return}queue.push(id);toast('Ajouté à la file d\'attente');updateUp()}
@@ -1613,15 +1660,15 @@ function updateNow(){
   miniShow();
   if(!t)return;
   const c=tCover(t);
-  $('#mcv').innerHTML=tCv(t);$('#mt').textContent=t.title;$('#ma').textContent=t.artist;
+  $('#mcv').innerHTML=tCv(t);$('#mt').textContent=t.title;$('#ma').textContent=AR(t);
   $('#mfav').innerHTML=ic(t.fav?'heart':'heartO');$('#mfav').classList.toggle('on',!!t.fav);
   const pc=$('#pcov');pc.style.setProperty('--h',175+h%95);pc.style.backgroundImage=c?`url(${c})`:'';pc.innerHTML=c?'':`<b>${esc(ini(t.artist))}</b>`;
   $('#plbgi').style.backgroundImage=c?`url(${c})`:'none';
-  $('#pt').textContent=t.title;$('#pa').textContent=t.artist+(t.album&&AL(t.album)?' · '+AL(t.album).name:'');
+  $('#pt').textContent=t.title;$('#pa').textContent=AR(t)+(t.album&&AL(t.album)?' · '+AL(t.album).name:'');
   $('#pfav').innerHTML=ic(t.fav?'heart':'heartO');$('#pfav').classList.toggle('on',!!t.fav);
   $('#pctx').textContent=ctxName;
   document.title=t.title+' · '+t.artist;
-  if('mediaSession' in navigator){try{navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album&&AL(t.album)?AL(t.album).name:'ROUBA',artwork:c?[{src:c,sizes:'512x512'}]:[]})}catch(e){}lockMeta(t,c)}
+  if('mediaSession' in navigator){try{navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:AR(t),album:t.album&&AL(t.album)?AL(t.album).name:'ROUBA',artwork:c?[{src:c,sizes:'512x512'}]:[]})}catch(e){}lockMeta(t,c)}
   applyBg();markRows();updateUp();setTheme(c,t.artist);setMS();for(const id of['#pt','#pa','#mt','#ma']){const e=$(id);e.classList.remove('fadein');void e.offsetWidth;e.classList.add('fadein')}
 }
 function applyBg(){
@@ -1714,7 +1761,7 @@ els.forEach((el,i)=>{
   });
   el.addEventListener('play',()=>{if(blessing)return;if(i===act&&!sil()){if(!miniOn){miniOn=true;miniShow()}playState();msPos()}});
   el.addEventListener('playing',()=>{if(i===act&&!sil())msPos()});
-  el.addEventListener('pause',()=>{if(blessing)return;if(i===act&&!sil()){playState();saveState();msPos()}});
+  el.addEventListener('pause',()=>{if(blessing)return;if(i===act&&!sil()){pausedAt=Date.now();playState();saveState();msPos()}});
   ['seeked','durationchange','ratechange','loadedmetadata'].forEach(ev=>el.addEventListener(ev,()=>{if(i===act&&!sil())msPos()}));
   el.addEventListener('ended',()=>{if(i===act&&!sil())next(true)});
   el.addEventListener('error',async()=>{
@@ -1791,8 +1838,9 @@ function aiSay(txt,then){
 }
 /* --- écoute permanente (quand l'appli est ouverte) --- */
 function aiStopRec(){if(aiRec){const r=aiRec;aiRec=null;aiRecEnd=new Promise(z=>{r.onend=()=>z();r.onerror=()=>z()});try{r.abort()}catch(e){}}}
+let aiHold=0;
 function aiListen(){
-  if(!aiOn||aiSpeaking||document.hidden||!aiSR)return;if(aiRec)return;
+  if(!aiOn||aiSpeaking||document.hidden||!aiSR||Date.now()<aiHold)return;if(aiRec)return;
   if(cur&&!A().paused&&!AI.during)return; // option coupée : pendant la musique, on touche la bulle pour parler
   const r=new aiSR();aiRec=r;r.lang='fr-FR';r.continuous=true;r.interimResults=true;r.maxAlternatives=3;
   r.onresult=e=>{if(aiSpeaking||performance.now()<aiMuteUntil)return;for(let i=e.resultIndex;i<e.results.length;i++){const res=e.results[i];const alts=[...res].map(a=>a.transcript);
@@ -2099,7 +2147,7 @@ function closeSheet(){$('#sheet').classList.remove('open');sheetCtx={}}
 const mi=(act,icn,txt,extra='',cls='')=>`<button class="mi ${cls}" data-act="${act}" ${extra}>${ic(icn)}${txt}</button>`;
 function trackMenu(id,list){
   const t=T(id);if(!t)return;const al=t.album&&AL(t.album);
-  openSheet(`<div class="shh">${tCv(t,'s')}<div class="tx"><span class="t">${esc(t.title)}</span><span class="a">${esc(t.artist)}${al?' · '+esc(al.name):''}${t.plays?' · '+plural(t.plays,'écoute','écoutes'):''}</span></div></div>
+  openSheet(`<div class="shh">${tCv(t,'s')}<div class="tx"><span class="t">${esc(t.title)}</span><span class="a">${esc(AR(t))}${al?' · '+esc(al.name):''}${t.plays?' · '+plural(t.plays,'écoute','écoutes'):''}</span></div></div>
   ${mi('playnext','nextUp','Lire ensuite',`data-a="${id}"`)}${mi('addq','queue','Ajouter à la file d\'attente',`data-a="${id}"`)}${mi('pickl','list','Ajouter à une playlist',`data-a="${id}"`)}
   ${mi('fav',t.fav?'heart':'heartO',t.fav?'Retirer des titres likés':'Ajouter aux titres likés',`data-a="${id}"`)}
   ${mi('goart','user','Voir l\'artiste',`data-a="${esc(t.artist)}"`)}${al?mi('goalb','disc','Voir l\'album',`data-a="${al.id}"`):''}
@@ -2185,7 +2233,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 52</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 53</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
@@ -2281,7 +2329,7 @@ let pendCov=null;
 document.addEventListener('submit',async e=>{
   e.preventDefault();const f=e.target;
   if(f.id==='tform'){const t=T(sheetCtx.id);if(!t)return;
-    t.title=$('#ft').value.trim()||t.title;t.artist=$('#fa').value.trim()||t.artist;if($('#fly').value!==t.lyrics){t.lrc='';t.lyrAuto=false}t.lyrics=$('#fly').value;t.no=+$('#fno').value||0;
+    t.title=$('#ft').value.trim()||t.title;{const a=artSplit($('#fa').value.trim()||t.artist);t.artist=a.main;t.feat=a.feat}if($('#fly').value!==t.lyrics){t.lrc='';t.lyrAuto=false}t.lyrics=$('#fly').value;t.no=+$('#fno').value||0;
     const al=$('#fal').value;
     if(al==='__new'){await put('meta',t);sheetCtx.track=t.id;albumSheet(null,t.artist);return}
     if(!al&&t.album)t.albumOff=true;t.album=al||null;await put('meta',t);closeSheet();render();if(cur&&cur.id===t.id)updateNow();toast('Enregistré')}
@@ -3384,7 +3432,7 @@ async function lockArt(t,c){
 async function lockMeta(t,c){
   if(!('mediaSession' in navigator)||set.lsart===false)return;
   const url=await lockArt(t,c).catch(()=>null);if(!url||cur!==t)return;
-  try{navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album&&AL(t.album)?AL(t.album).name:'ROUBA',artwork:[{src:url,sizes:'1024x1024',type:'image/jpeg'}]})}catch(e){}
+  try{navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:AR(t),album:t.album&&AL(t.album)?AL(t.album).name:'ROUBA',artwork:[{src:url,sizes:'1024x1024',type:'image/jpeg'}]})}catch(e){}
 }
 /* ---------- animations ---------- */
 function burst(x,y,n=22,heart=false){
