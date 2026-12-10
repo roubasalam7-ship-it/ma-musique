@@ -1629,6 +1629,15 @@ function prev(){if(A().currentTime>3||!queue.length){A().currentTime=0;return}
     if(queue.length<2){const m=autoMore();if(!m.length){A().currentTime=0;return}queue.unshift(m[0]);qi=0;playTrack(queue[0],{fade:.7});return}
   }
   qi=(qi-1+queue.length)%queue.length;playTrack(queue[qi],{fade:.7})}
+/* pause « gardée » : un son muet garde ROUBA dans le centre de contrôle et l'écran verrouillé pendant la pause */
+let keepEl=null,keepT=0;
+function keepURL(){const n=8000,b=new ArrayBuffer(44+n),v=new DataView(b),w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
+  w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);for(let i=0;i<n;i++)v.setUint8(44+i,128);
+  return URL.createObjectURL(new Blob([b],{type:'audio/wav'}))}
+function keepOn(){if(!cur||set.keep===false)return;try{if(!keepEl){keepEl=new Audio(keepURL());keepEl.loop=true;keepEl.setAttribute('playsinline','')}
+  clearTimeout(keepT);keepEl.play().then(()=>{try{navigator.mediaSession.playbackState='paused';setMS();msPos()}catch(x){}}).catch(()=>{});
+  keepT=setTimeout(keepOff,30*60000)}catch(x){}}
+function keepOff(){clearTimeout(keepT);if(keepEl&&!keepEl.paused)try{keepEl.pause()}catch(x){}}
 let pausedAt=0,audioHurt=false,lastMove=performance.now(),lastCT=-1;
 // une autre appli (WhatsApp, Insta, appel…) a pris le son : on le note pour bien le réveiller ensuite
 setInterval(()=>{const e=A();if(e.paused){lastCT=-1;return}if(e.currentTime!==lastCT){lastCT=e.currentTime;lastMove=performance.now()}
@@ -1775,7 +1784,7 @@ els.forEach((el,i)=>{
   });
   el.addEventListener('play',()=>{if(blessing)return;if(i===act&&!sil()){if(!miniOn){miniOn=true;miniShow()}playState();msPos()}});
   el.addEventListener('playing',()=>{if(i===act&&!sil())msPos()});
-  el.addEventListener('pause',()=>{if(blessing)return;if(i===act&&!sil()){pausedAt=Date.now();if(document.hidden&&performance.now()-msAct>2500)audioHurt=true;playState();saveState();msPos()}});
+  el.addEventListener('pause',()=>{if(blessing)return;if(i===act&&!sil()){pausedAt=Date.now();if(!el.ended)keepOn();if(document.hidden&&performance.now()-msAct>2500)audioHurt=true;playState();saveState();msPos()}});
   ['seeked','durationchange','ratechange','loadedmetadata'].forEach(ev=>el.addEventListener(ev,()=>{if(i===act&&!sil())msPos()}));
   el.addEventListener('ended',()=>{if(i===act&&!sil())next(true)});
   el.addEventListener('error',async()=>{
@@ -1805,7 +1814,7 @@ function skip(sec){const a=A();if(!a.duration)return;a.currentTime=Math.max(0,Ma
 function setMS(){
   if(!('mediaSession' in navigator))return;const ms=navigator.mediaSession;
   const h=(a,f)=>{try{ms.setActionHandler(a,f)}catch(e){}};
-  h('play',()=>{if(A().paused)toggle()});h('pause',()=>{if(!A().paused)A().pause()});
+  h('play',()=>{if(A().paused)toggle()});h('pause',()=>{if(!A().paused)A().pause();else{keepOff();try{navigator.mediaSession.playbackState='paused'}catch(x){}}});
   const mk=f=>(...a)=>{msAct=performance.now();try{if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{})}catch(e){}f(...a)};
   h('play',mk(()=>{if(A().paused)toggle()}));
   h('previoustrack',mk(()=>prev()));h('nexttrack',mk(()=>next(false)));
@@ -2256,7 +2265,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 59</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 60</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
@@ -3376,6 +3385,7 @@ function runStatus(live,done,ok){
 function saveRun(){localStorage.setItem('mm-run',JSON.stringify({target:run.target,auto:run.auto,adapt:run.adapt}))}
 els.forEach(el=>el.addEventListener('play',()=>{if(run.on&&cur&&!run.played.includes(cur.id)){run.played.push(cur.id);if(run.played.length>Math.max(3,tracks.length-2))run.played.shift()}if(run.on)setTimeout(()=>{runRate();runUI()},300);if(vzOn)vzInfo()}));
 els.forEach(el=>el.addEventListener('pause',()=>{if(vzOn)vzInfo()}));
+els.forEach(el=>el.addEventListener('play',()=>{if(el.getAttribute('src')!==SIL)keepOff()}));
 $('#runin').addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;
   if(a==='runstart'){e.stopPropagation();runStart()}else if(a==='runstop'){e.stopPropagation();runStop()}else if(a==='runclose'){e.stopPropagation();closeRun()}},true);
 /* ---------- v22 : icônes néon ---------- */
