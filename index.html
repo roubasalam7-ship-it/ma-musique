@@ -373,7 +373,7 @@ body.drop::after{content:"Lâche tes sons ici";position:fixed;inset:12px;z-index
 .swi:checked::after{transform:translateX(20px)}
 .sfoot{margin:6px 4px 0;text-align:center;color:var(--mute);font-size:12px}
 .setbox .acct{margin:0;border-radius:18px}
-.setbox #ccbcd0tbox .acts2{margin:8px 0 0}
+.setbox #acctbox .acts2{margin:8px 0 0}
 
 /* ====== v13 futuriste ====== */
 #splash{overflow:hidden;background:#0c0514}
@@ -693,6 +693,8 @@ input,textarea,select{font-size:16px}
 body.nomini #aiorb{bottom:calc(86px + env(safe-area-inset-bottom))}
 .sheet,.box{overscroll-behavior:contain}.box{-webkit-overflow-scrolling:touch}
 body.lock{position:fixed;left:0;right:0;overflow:hidden}
+.acts2{flex-wrap:wrap}.acts2 .ob{min-width:0;white-space:nowrap;min-height:44px;border-radius:14px}.acts2 .synctip{flex:1 0 100%;order:5;margin:2px 4px 0}
+.setbox .srow,.setbox .sblk{transition:none}.setbox .sg button{white-space:nowrap}
 </style></head><body><div id="splash" class="v3" aria-hidden="true"><canvas id="spc"></canvas><svg class="sr" viewBox="0 0 256 256"><defs><linearGradient id="spg3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbefff"/><stop offset="1" stop-color="#c28bff"/></linearGradient></defs><g transform="translate(128 131) skewX(-10) translate(-128 -131)"><path d="M90 190V72h41a33 33 0 0 1 0 66h-41M131 138l45 52" fill="none" stroke="url(#spg3)" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/></g></svg><div class="wm"><b>rouba</b><small>ta musique, autrement</small></div></div>
 <div id="bg"><div class="bt"><div class="m m1"></div><div class="m m2"></div><div class="m m3"></div></div><div id="bgi"></div></div>
 
@@ -762,7 +764,7 @@ body.lock{position:fixed;left:0;right:0;overflow:hidden}
 {
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const P={play:'M8 5v14l11-7z',pause:'M6 5h4v14H6zM14 5h4v14h-4z',next:'M6 18l8.5-6L6 6zM16 6h2v12h-2z',prev:'M6 6h2v12H6zm3.5 6 8.5 6V6z',
+const P={search:'M10 4a6 6 0 104.47 10.03l4.75 4.75 1.41-1.41-4.75-4.75A6 6 0 0010 4zm0 2a4 4 0 110 8 4 4 0 010-8z',sync:'M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0020 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74A7.93 7.93 0 004 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z',file:'M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11z',grid:'M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z',dup:'M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z',play:'M8 5v14l11-7z',pause:'M6 5h4v14H6zM14 5h4v14h-4z',next:'M6 18l8.5-6L6 6zM16 6h2v12h-2z',prev:'M6 6h2v12H6zm3.5 6 8.5 6V6z',
 shuf:'M10.6 9.2 5.4 4 4 5.4l5.2 5.2zM14.5 4l2 2L4 18.6 5.4 20 18 7.5l2 2V4zm.3 9.4-1.4 1.4 3.1 3.1L14.5 20H20v-5.5l-2 2z',rep:'M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z',
 heart:'M12 21s-7-4.4-9.3-9C1 8.6 3.2 5 6.7 5c2 0 3.6 1.1 5.3 3 1.7-1.9 3.3-3 5.3-3C20.8 5 23 8.6 21.3 12 19 16.6 12 21 12 21z',heartO:'M16.5 3c-1.7 0-3.4.8-4.5 2.1A6 6 0 0 0 7.5 3 5.4 5.4 0 0 0 2 8.5c0 3.8 3.4 6.9 8.6 11.5L12 21.4l1.4-1.3C18.6 15.4 22 12.3 22 8.5A5.4 5.4 0 0 0 16.5 3zm-4.4 15.6-.1.1-.1-.1C7.1 14.2 4 11.4 4 8.5 4 6.5 5.5 5 7.5 5c1.5 0 3 1 3.6 2.4h1.9C13.5 6 15 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.9-3.1 5.7-7.9 10.1z',
 more:'M5 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',plus:'M11 5h2v14h-2zM5 11h14v2H5z',
@@ -2242,8 +2244,8 @@ function settings(){
   <div class="sec">Ma musique</div>
   <div class="grp">
     ${sw('autoart',set.autoArt!==false,'Pochettes et photos automatiques','Trouvées sur internet. Tes propres photos passent en premier')}
-    ${go('data-act="autonow"','up','Chercher les pochettes maintenant')}${go('data-act="autoalb"','disc','Ranger mes sons en albums','Lit les infos cachées des fichiers et regroupe ceux qui ont la même pochette')}${go('data-act="dupnow"','x','Supprimer les doublons','Garde la meilleure version de chaque son')}
-    ${go('data-act="transfer"','disc','Fichier de transfert','Copier ta musique sans compte Google')}
+    ${go('data-act="autonow"','search','Chercher les pochettes maintenant')}${go('data-act="autoalb"','grid','Ranger mes sons en albums','Lit les infos cachées des fichiers et regroupe ceux qui ont la même pochette')}${go('data-act="dupnow"','dup','Supprimer les doublons','Garde la meilleure version de chaque son')}
+    ${go('data-act="transfer"','file','Fichier de transfert','Copier ta musique sans compte Google')}
   </div>
   <div class="sec">Écran verrouillé</div>
   <div class="grp">
@@ -2253,7 +2255,7 @@ function settings(){
   <div class="grp">
     ${sw('simple',set.simple,'Mode compatible','Si le son ne sort pas. Sans fondus ni visualiseur. L\'appli se recharge')}
   </div>
-  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 55</p>`,{nofocus:1});
+  <p class="sfoot" id="stor2"></p><p class="sfoot">ROUBA · version 56</p>`,{nofocus:1});
   $('#box').classList.add('setbox');storage('#stor2');
 }
 let sleepMin=0;
@@ -2475,9 +2477,9 @@ async function syncNow(manual){
   if(!acct)return;if(syncing){if(manual)toast(syncP?'Synchro déjà en cours : '+syncP:'Synchro déjà en cours…');return}
   if(!navigator.onLine){if(manual)toast('Pas d\'internet : la synchro se fera plus tard');return}
   if(!tokOk()){if(manual)gAuth(true);return}
-  if(noDrive()){syncMsg=SCOPEMSG;if(manual)toast('Autorise Google Drive pour synchroniser');if($('#ccbcd0tbox'))$('#ccbcd0tbox').outerHTML=acctBox();return}
+  if(noDrive()){syncMsg=SCOPEMSG;if(manual)toast('Autorise Google Drive pour synchroniser');if($('#acctbox'))$('#acctbox').outerHTML=acctBox();return}
   syncing=true;acctBadge();let up=0,down=0,shown=false;
-  const step=(t,k,n)=>{syncP=n?`${t.replace('…','')} ${k+1} / ${n}`:'';const ss=$('#ccbcd0tbox .ss');if(ss)ss.textContent=syncP;const sb=$('#ccbcd0tbox [data-act=syncnow]');if(sb)sb.lastChild.textContent=n?` ${k+1} / ${n}`:' Synchro…';if(manual||n>2||shown){shown=true;prog(t,k,n)}};
+  const step=(t,k,n)=>{syncP=n?`${t.replace('…','')} ${k+1} / ${n}`:'';const ss=$('#acctbox .ss');if(ss)ss.textContent=syncP;const sb=$('#acctbox [data-act=syncnow]');if(sb)sb.lastChild.textContent=n?` ${k+1} / ${n}`:' Synchro…';if(manual||n>2||shown){shown=true;prog(t,k,n)}};
   try{
     if(manual)prog('Synchronisation…',0,0),shown=true;
     if(!acct.email)await fetchMe();
@@ -2525,13 +2527,13 @@ async function syncNow(manual){
     if(e.scope){syncMsg=SCOPEMSG;if(shown)progEnd('Accès Google Drive manquant')}
     else if(e.auth){syncMsg='Reconnecte-toi pour synchroniser';if(shown)progEnd(syncMsg);if(manual)gAuth(true)}
     else{syncMsg=(e instanceof TypeError||/fetch|network/i.test(e.message||''))?'Pas de connexion à Google, réessaie plus tard':(e.message||'Erreur de synchro');if(shown)progEnd('Synchro impossible');if(manual)toast(syncMsg)}
-  }finally{syncing=false;syncP='';acctBadge();render();if(cur)updateNow();if($('#ccbcd0tbox'))$('#ccbcd0tbox').outerHTML=acctBox()}
+  }finally{syncing=false;syncP='';acctBadge();render();if(cur)updateNow();if($('#acctbox'))$('#acctbox').outerHTML=acctBox()}
 }
 function ago(t){if(!t)return'jamais';const m=Math.round((Date.now()-t)/60000);return m<1?'à l\'instant':m<60?`il y a ${m} min`:m<1440?`il y a ${Math.round(m/60)} h`:new Date(t).toLocaleDateString('fr-FR')}
 function acctBox(){
   if(!acct)return`<div class="acct" id="acctbox" style="display:block"><b>Ton compte</b><small style="white-space:normal">Connecte-toi avec Google : ta musique, tes photos et tes playlists sont gardées dans ton Google Drive et tu les retrouves sur tous tes appareils.</small><button class="gbtn" data-act="glogin">${GLOGO}Se connecter avec Google</button></div>`;
   return`<div id="acctbox"><div class="acct">${acct.pic?`<img src="${esc(acct.pic)}" alt="" referrerpolicy="no-referrer">`:`<span class="av">${esc((acct.name||'?')[0].toUpperCase())}</span>`}<div style="min-width:0"><b>${esc(acct.name||'')}</b><small>${esc(acct.email||'')}</small><small class="ss">${syncing?(syncP||'Synchronisation en cours…'):syncMsg?esc(syncMsg):'Synchronisé '+ago(lastSync)}</small></div></div>
-  <div class="acts2">${noDrive()||syncMsg===SCOPEMSG?`<button class="ob pri" data-act="glogin">${GLOGO}Autoriser Google Drive</button>`:`<button class="ob${syncing?' busy':''}" data-act="syncnow">${ic('disc')}${syncing?(syncP?' '+syncP.replace(/^\D+/,''):' Synchro…'):'Synchroniser'}</button>`}${syncing?'<p class="synctip">Garde ROUBA ouverte pendant l\'envoi. En Wi-Fi c\'est plus rapide. La première fois peut prendre quelques minutes, ensuite seuls les nouveaux sons partent.</p>':''}<button class="ob" data-act="glogout">Se déconnecter</button></div></div>`;
+  <div class="acts2">${noDrive()||syncMsg===SCOPEMSG?`<button class="ob pri" data-act="glogin">${GLOGO}Autoriser Google Drive</button>`:`<button class="ob${syncing?' busy':''}" data-act="syncnow">${ic('sync')}${syncing?(syncP?' '+syncP.replace(/^\D+/,''):' Synchro…'):'Synchroniser'}</button>`}${syncing?'<p class="synctip">Garde ROUBA ouverte pendant l\'envoi. En Wi-Fi c\'est plus rapide. La première fois peut prendre quelques minutes, ensuite seuls les nouveaux sons partent.</p>':''}<button class="ob" data-act="glogout">Se déconnecter</button></div></div>`;
 }
 function acctBadge(){const b=$('[data-act=settings]');if(!b)return;b.classList.toggle('spin',syncing);b.style.position='relative';
   const has=b.querySelector('.uav');if(acct&&acct.pic){if(!has){b.dataset.ic=b.innerHTML;b.innerHTML=`<img class="uav" alt="" referrerpolicy="no-referrer" src="${esc(acct.pic)}">`;b.style.padding='0';b.style.overflow='visible';b.style.width='44px';b.style.height='44px';b.style.flex='none'}}else if(has&&b.dataset.ic){b.innerHTML=b.dataset.ic;b.style.padding=''}}
